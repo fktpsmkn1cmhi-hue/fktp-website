@@ -31,7 +31,7 @@ export default function PengumumanInternalIndex({
     return (
         <DashboardLayout
             title="Pengumuman Internal"
-            description="Informasi dan pengumuman resmi internal FKTP SMKN 1 Cimahi sesuai peran Anda."
+            description="Informasi dan pengumuman resmi internal FKTP SMKN 1 Cimahi untuk Anda."
         >
             <Head title="Pengumuman Internal - FKTP SMKN 1 Cimahi" />
 
@@ -58,10 +58,10 @@ export default function PengumumanInternalIndex({
                 {items.length === 0 ? (
                     <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[4px] p-10 text-center space-y-2">
                         <p className="font-serif text-xl font-semibold text-[var(--text)]">
-                            Belum ada pengumuman internal untuk peran {userRole}
+                            Belum ada pengumuman internal untuk Anda
                         </p>
                         <p className="text-sm text-[var(--text-secondary)]">
-                            Pengumuman khusus untuk peran Anda akan muncul di halaman ini begitu diterbitkan oleh Admin atau Pengurus.
+                            Pengumuman khusus untuk Anda akan muncul di halaman ini begitu diterbitkan oleh Admin, Pengurus, atau Mentor.
                         </p>
                     </div>
                 ) : (

@@ -169,6 +169,7 @@ class PengurusDashboardController extends Controller
                 'jurusan' => $u->anggotaProfile?->jurusan ?? '',
                 'angkatan' => $u->anggotaProfile?->angkatan_sekolah ? (string) $u->anggotaProfile->angkatan_sekolah : ($u->anggotaProfile?->angkatan ?? '51'),
                 'angkatan_fktp' => $u->anggotaProfile?->angkatan_fktp ? (string) $u->anggotaProfile->angkatan_fktp : '',
+                'tahun_kelulusan' => $u->anggotaProfile?->tahun_kelulusan ? (string) $u->anggotaProfile->tahun_kelulusan : '',
                 'tanggal_lahir' => $u->anggotaProfile?->tanggal_lahir?->format('Y-m-d') ?? '',
                 'keahlian' => $u->anggotaProfile?->keahlian ?? '',
             ]);
@@ -229,6 +230,7 @@ class PengurusDashboardController extends Controller
             'angkatan' => ['nullable', 'string', 'max:50'],
             'angkatan_fktp' => ['nullable', 'integer', 'min:1', 'max:999'],
             'angkatan_sekolah' => ['nullable', 'integer', 'min:51', 'max:999'],
+            'tahun_kelulusan' => ['nullable', 'integer', 'min:2026', 'max:2110'],
             'tanggal_lahir' => ['nullable', 'date', 'before_or_equal:today'],
             'keahlian' => ['nullable', 'string', 'max:300'],
             'status' => ['nullable', 'string', 'in:aktif,pasif,lengser'],
@@ -242,6 +244,9 @@ class PengurusDashboardController extends Controller
             'jabatan.required' => 'Jabatan pengurus wajib dipilih.',
             'jurusan.required' => 'Jurusan wajib dipilih.',
             'angkatan_sekolah.min' => 'Angkatan sekolah minimal dimulai dari 51.',
+            'tahun_kelulusan.integer' => 'Tahun kelulusan harus berupa angka tahun.',
+            'tahun_kelulusan.min' => 'Tahun kelulusan minimal 2026.',
+            'tahun_kelulusan.max' => 'Tahun kelulusan maksimal 2110.',
             'tanggal_lahir.date' => 'Tanggal lahir harus berupa tanggal yang valid.',
             'tanggal_lahir.before_or_equal' => 'Tanggal lahir tidak boleh di masa depan.',
             'password.min' => 'Password minimal harus 6 karakter.',
@@ -267,6 +272,7 @@ class PengurusDashboardController extends Controller
         $angkatanFktp = ! empty($validated['angkatan_fktp']) ? (int) $validated['angkatan_fktp'] : null;
         $angkatan = (string) $angkatanSekolah;
         $tahunAngkatan = 2026 + ($angkatanSekolah - 51);
+        $tahunKelulusan = ! empty($validated['tahun_kelulusan']) ? (int) $validated['tahun_kelulusan'] : null;
         $tanggalLahir = ! empty($validated['tanggal_lahir']) ? $validated['tanggal_lahir'] : null;
         $keahlian = ! empty($validated['keahlian']) ? trim($validated['keahlian']) : null;
         $status = ! empty($validated['status']) ? $validated['status'] : 'aktif';
@@ -288,6 +294,7 @@ class PengurusDashboardController extends Controller
             'angkatan_fktp' => $angkatanFktp,
             'angkatan_sekolah' => $angkatanSekolah,
             'tahun_angkatan' => $tahunAngkatan,
+            'tahun_kelulusan' => $tahunKelulusan,
             'tanggal_lahir' => $tanggalLahir,
             'keahlian' => $keahlian,
         ];
@@ -427,6 +434,7 @@ class PengurusDashboardController extends Controller
             'angkatan' => ['nullable', 'string', 'max:50'],
             'angkatan_fktp' => ['nullable', 'integer', 'min:1', 'max:999'],
             'angkatan_sekolah' => ['nullable', 'integer', 'min:51', 'max:999'],
+            'tahun_kelulusan' => ['nullable', 'integer', 'min:2026', 'max:2110'],
             'tanggal_lahir' => ['nullable', 'date', 'before_or_equal:today'],
             'keahlian' => ['nullable', 'string', 'max:300'],
             'status' => ['nullable', 'string', 'in:aktif,pasif,lengser'],
@@ -441,6 +449,9 @@ class PengurusDashboardController extends Controller
             'jabatan.required' => 'Jabatan pengurus wajib dipilih.',
             'jurusan.required' => 'Jurusan wajib dipilih.',
             'angkatan_sekolah.min' => 'Angkatan sekolah minimal dimulai dari 51.',
+            'tahun_kelulusan.integer' => 'Tahun kelulusan harus berupa angka tahun.',
+            'tahun_kelulusan.min' => 'Tahun kelulusan minimal 2026.',
+            'tahun_kelulusan.max' => 'Tahun kelulusan maksimal 2110.',
             'tanggal_lahir.date' => 'Tanggal lahir harus berupa tanggal yang valid.',
             'tanggal_lahir.before_or_equal' => 'Tanggal lahir tidak boleh di masa depan.',
             'password.min' => 'Password minimal harus 6 karakter.',
@@ -481,6 +492,9 @@ class PengurusDashboardController extends Controller
             : null;
         $angkatan = (string) $angkatanSekolah;
         $tahunAngkatan = 2026 + ($angkatanSekolah - 51);
+        $tahunKelulusan = array_key_exists('tahun_kelulusan', $validated) && $validated['tahun_kelulusan'] !== null && $validated['tahun_kelulusan'] !== ''
+            ? (int) $validated['tahun_kelulusan']
+            : $user->anggotaProfile?->tahun_kelulusan;
         $tanggalLahir = ! empty($validated['tanggal_lahir']) ? $validated['tanggal_lahir'] : null;
         $keahlian = ! empty($validated['keahlian']) ? trim($validated['keahlian']) : null;
         $status = ! empty($validated['status']) ? $validated['status'] : ($user->anggotaProfile?->status ?? 'aktif');
@@ -521,6 +535,7 @@ class PengurusDashboardController extends Controller
                 'angkatan_fktp' => $angkatanFktp,
                 'angkatan_sekolah' => $angkatanSekolah,
                 'tahun_angkatan' => $tahunAngkatan,
+                'tahun_kelulusan' => $tahunKelulusan,
                 'tanggal_lahir' => $tanggalLahir,
                 'keahlian' => $keahlian,
             ]

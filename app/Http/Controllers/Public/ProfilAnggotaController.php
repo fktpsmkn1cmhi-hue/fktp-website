@@ -62,7 +62,7 @@ class ProfilAnggotaController extends Controller
                 'is_verified' => $user->isVerifiedByAdmin(),
                 'jabatan' => $profile?->jabatan ?: '-',
                 'divisi' => $profile?->divisi ?: 'Pendidikan',
-                'kelas' => $profile?->kelas ?: '-',
+                'kelas' => $profile?->formatted_kelas ?? '-',
                 'jurusan' => $profile?->jurusan ?: '-',
                 'tanggal_lahir' => $profile?->tanggal_lahir?->format('Y-m-d') ?? '',
                 'tanggal_lahir_label' => $profile?->formatted_tanggal_lahir ?? '-',

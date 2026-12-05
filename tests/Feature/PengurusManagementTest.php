@@ -337,6 +337,58 @@ test('pengurus inti otomatis menjadi admin sedangkan divisi lain tetap pengurus 
     expect($media->fresh()->role)->toBe(Role::Pengurus);
 });
 
+test('pengurus biasa selain inti hanya bisa melihat data anggota tanpa CRUD atau ekspor', function () {
+    $pengurusBiasa = User::factory()->create(['role' => Role::Pengurus]);
+    AnggotaProfile::create([
+        'user_id' => $pengurusBiasa->id,
+        'divisi' => 'Media',
+        'jabatan' => 'Anggota Divisi',
+        'kelas' => 'A',
+        'jurusan' => 'Rekayasa Perangkat Lunak (RPL)',
+        'status' => 'aktif',
+    ]);
+
+    $anggotaTarget = User::factory()->create(['role' => Role::Anggota]);
+    AnggotaProfile::create([
+        'user_id' => $anggotaTarget->id,
+        'divisi' => null,
+        'jabatan' => 'Anggota',
+        'kelas' => 'B',
+        'jurusan' => 'Rekayasa Perangkat Lunak (RPL)',
+        'status' => 'aktif',
+    ]);
+
+    // Boleh melihat halaman daftar anggota
+    $this->actingAs($pengurusBiasa)
+        ->get(route('dashboard.anggota'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('canManage', false)
+            ->where('canExport', false)
+        );
+
+    // Dilarang CRUD & ekspor data anggota
+    $this->actingAs($pengurusBiasa)
+        ->post(route('dashboard.anggota.store'), ['name' => 'Coba Tambah'])
+        ->assertForbidden();
+
+    $this->actingAs($pengurusBiasa)
+        ->post(route('dashboard.anggota.update', $anggotaTarget->id), ['name' => 'Coba Edit'])
+        ->assertForbidden();
+
+    $this->actingAs($pengurusBiasa)
+        ->delete(route('dashboard.anggota.destroy', $anggotaTarget->id))
+        ->assertForbidden();
+
+    $this->actingAs($pengurusBiasa)
+        ->get(route('dashboard.anggota.export-excel'))
+        ->assertForbidden();
+
+    $this->actingAs($pengurusBiasa)
+        ->get(route('dashboard.anggota.export-pdf'))
+        ->assertForbidden();
+});
+
 test('admin dan pengurus inti dapat mengubah status keaktifan pengurus (aktif, pasif, lengser)', function () {
     $admin = User::factory()->create(['role' => Role::Admin]);
     $pengurus = User::factory()->create(['role' => Role::Pengurus]);

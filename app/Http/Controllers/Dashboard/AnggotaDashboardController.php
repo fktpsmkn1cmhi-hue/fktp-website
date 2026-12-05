@@ -22,6 +22,20 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AnggotaDashboardController extends Controller
 {
+    private function authorizeManage(User $user): void
+    {
+        if (! $user->isAdmin() && ! $user->isPengurusInti()) {
+            abort(403, 'Akses terbatas. Hanya Admin dan Pengurus Inti yang berwenang mengelola data anggota.');
+        }
+    }
+
+    private function authorizeExport(User $user): void
+    {
+        if (! $user->isAdmin() && ! $user->isPengurusInti() && ! $user->isMentor()) {
+            abort(403, 'Akses terbatas. Pengurus divisi selain Inti tidak berwenang mengekspor data anggota.');
+        }
+    }
+
     public function index(Request $request): Response
     {
         $user = $request->user();
@@ -31,7 +45,8 @@ class AnggotaDashboardController extends Controller
             abort(403, 'Akses direktori anggota terbatas.');
         }
 
-        $canManage = in_array($userRole, ['admin', 'pengurus']);
+        $canManage = $user->isAdmin() || $user->isPengurusInti();
+        $canExport = $canManage || $user->isMentor();
         $showTrash = $canManage ? $request->boolean('trash') : false;
 
         $roleFilter = $request->query('role');
@@ -97,7 +112,8 @@ class AnggotaDashboardController extends Controller
                 'search' => $search,
                 'sort' => $sort,
             ],
-            'canManage' => in_array($userRole, ['admin', 'pengurus']),
+            'canManage' => $canManage,
+            'canExport' => $canExport,
             'showTrash' => $showTrash,
             'trashCount' => $trashCount,
             'angkatanOptions' => Angkatan::options()->values(),
@@ -107,6 +123,8 @@ class AnggotaDashboardController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $this->authorizeManage($request->user());
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:255'],
             'email' => ['nullable', 'string', 'email', 'max:255', 'unique:users,email'],
@@ -217,6 +235,8 @@ class AnggotaDashboardController extends Controller
 
     public function update(Request $request, User $user): RedirectResponse
     {
+        $this->authorizeManage($request->user());
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:255'],
             'email' => ['nullable', 'string', 'email', 'max:255', 'unique:users,email,'.$user->id],
@@ -318,6 +338,8 @@ class AnggotaDashboardController extends Controller
 
     public function destroy(Request $request, User $user): RedirectResponse
     {
+        $this->authorizeManage($request->user());
+
         $name = $user->name;
         PendaftaranCalonAnggota::where('user_id', $user->id)->delete();
         $user->delete();
@@ -334,6 +356,8 @@ class AnggotaDashboardController extends Controller
 
     public function restore(Request $request, int $id): RedirectResponse
     {
+        $this->authorizeManage($request->user());
+
         $user = User::onlyTrashed()->findOrFail($id);
         $name = $user->name;
         $user->restore();
@@ -351,6 +375,8 @@ class AnggotaDashboardController extends Controller
 
     public function forceDelete(Request $request, int $id): RedirectResponse
     {
+        $this->authorizeManage($request->user());
+
         $user = User::onlyTrashed()->findOrFail($id);
         $name = $user->name;
         $user->anggotaProfile()?->delete();
@@ -373,6 +399,8 @@ class AnggotaDashboardController extends Controller
      */
     public function template(Request $request): StreamedResponse
     {
+        $this->authorizeManage($request->user());
+
         $format = $request->query('format', 'csv');
 
         return ImportParserService::downloadTemplate('anggota', $format);
@@ -383,10 +411,7 @@ class AnggotaDashboardController extends Controller
      */
     public function import(Request $request): RedirectResponse
     {
-        $userRole = is_string($request->user()->role) ? $request->user()->role : $request->user()->role->value;
-        if (! in_array($userRole, ['admin', 'pengurus'])) {
-            abort(403, 'Hanya admin dan pengurus yang dapat mengimpor data anggota.');
-        }
+        $this->authorizeManage($request->user());
 
         $request->validate([
             'file' => ['required', 'file', 'mimes:xlsx,csv,txt,docx,doc', 'max:5120'],
@@ -561,6 +586,8 @@ class AnggotaDashboardController extends Controller
      */
     public function exportExcel(Request $request): StreamedResponse
     {
+        $this->authorizeExport($request->user());
+
         $anggotaList = $this->getFilteredAnggota($request);
 
         $headers = [
@@ -603,6 +630,8 @@ class AnggotaDashboardController extends Controller
      */
     public function exportPdf(Request $request)
     {
+        $this->authorizeExport($request->user());
+
         $anggotaList = $this->getFilteredAnggota($request);
         $divisiFilter = $request->query('divisi');
 

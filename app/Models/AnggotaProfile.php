@@ -59,6 +59,40 @@ class AnggotaProfile extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function getFormattedKelasAttribute(): string
+    {
+        $rawKelas = trim((string) ($this->kelas ?? ''));
+        if ($rawKelas === '' || $rawKelas === '-') {
+            return '-';
+        }
+
+        // Jika kelas hanya huruf (misal: A, B, C) atau "Kelas C", gabungkan dengan kode jurusan (misal: SIJA C)
+        if (preg_match('/^(?:kelas\s+)?([A-Za-z0-9]{1,2})$/i', $rawKelas, $m)) {
+            $huruf = strtoupper($m[1]);
+            $jurusan = trim((string) ($this->jurusan ?? ''));
+
+            if ($jurusan !== '' && $jurusan !== '-') {
+                if (preg_match('/\(([^)]+)\)\s*$/', $jurusan, $jm)) {
+                    return strtoupper(trim($jm[1])).' '.$huruf;
+                }
+
+                $found = Jurusan::where('nama', $jurusan)
+                    ->orWhere('kode', $jurusan)
+                    ->first();
+
+                if ($found && $found->kode) {
+                    return strtoupper($found->kode).' '.$huruf;
+                }
+
+                return $jurusan.' '.$huruf;
+            }
+
+            return $huruf;
+        }
+
+        return $rawKelas;
+    }
+
     public function getFormattedAngkatanAttribute(): string
     {
         if ($this->angkatan_fktp && $this->angkatan_sekolah) {

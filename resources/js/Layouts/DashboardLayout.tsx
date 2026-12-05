@@ -313,57 +313,64 @@ export default function DashboardLayout({ title, description, children }: Dashbo
                             </Link>
                         ))}
 
-                        {/* Group: Kelola Anggota (Daftar Anggota, Kelola Angkatan, Akun Anggota) */}
+                        {/* Group: Kelola Anggota (Admin & Pengurus Inti) atau Daftar Anggota (Pengurus biasa / Mentor) */}
                         {!isAnggota && (
-                            <div className="pt-1">
-                                <button
-                                    type="button"
-                                    onClick={() => setAnggotaMenuOpen((prev) => !prev)}
-                                    aria-expanded={anggotaMenuOpen}
-                                    className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-[4px] border-l-2 text-sm transition-colors ${
-                                        isAnggotaGroupActive
-                                            ? 'border-[var(--btn-primary)] bg-[var(--surface-alt)] text-[var(--btn-primary)] font-semibold'
-                                            : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--surface-alt)]'
-                                    }`}
-                                >
-                                    <span className="flex items-center gap-3">
-                                        <Users size={17} />
-                                        <span>Kelola Anggota</span>
-                                    </span>
-                                    <ChevronDown
-                                        size={15}
-                                        className={`transition-transform duration-200 ${anggotaMenuOpen ? 'rotate-180' : ''}`}
-                                    />
-                                </button>
+                            isAuthorized ? (
+                                <div className="pt-1">
+                                    <button
+                                        type="button"
+                                        onClick={() => setAnggotaMenuOpen((prev) => !prev)}
+                                        aria-expanded={anggotaMenuOpen}
+                                        className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-[4px] border-l-2 text-sm transition-colors ${
+                                            isAnggotaGroupActive
+                                                ? 'border-[var(--btn-primary)] bg-[var(--surface-alt)] text-[var(--btn-primary)] font-semibold'
+                                                : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--surface-alt)]'
+                                        }`}
+                                    >
+                                        <span className="flex items-center gap-3">
+                                            <Users size={17} />
+                                            <span>Kelola Anggota</span>
+                                        </span>
+                                        <ChevronDown
+                                            size={15}
+                                            className={`transition-transform duration-200 ${anggotaMenuOpen ? 'rotate-180' : ''}`}
+                                        />
+                                    </button>
 
-                                {anggotaMenuOpen && (
-                                    <div className="mt-1 ml-4 pl-3 border-l border-[var(--border)] space-y-1">
-                                        <Link
-                                            href="/dashboard/anggota"
-                                            className={`flex items-center gap-2.5 px-3 py-2 rounded-[4px] text-xs font-medium transition-colors ${
-                                                isDaftarAnggotaActive
-                                                    ? 'bg-[var(--surface-alt)] text-[var(--btn-primary)] font-semibold'
-                                                    : 'text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--surface-alt)]'
-                                            }`}
-                                        >
-                                            <Users size={14} />
-                                            <span>Daftar Anggota</span>
-                                        </Link>
+                                    {anggotaMenuOpen && (
+                                        <div className="mt-1 ml-4 pl-3 border-l border-[var(--border)] space-y-1">
+                                            <Link
+                                                href="/dashboard/anggota"
+                                                className={`flex items-center gap-2.5 px-3 py-2 rounded-[4px] text-xs font-medium transition-colors ${
+                                                    isDaftarAnggotaActive
+                                                        ? 'bg-[var(--surface-alt)] text-[var(--btn-primary)] font-semibold'
+                                                        : 'text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--surface-alt)]'
+                                                }`}
+                                            >
+                                                <Users size={14} />
+                                                <span>Daftar Anggota</span>
+                                            </Link>
 
-                                        <Link
-                                            href="/dashboard/anggota?tab=jurusan"
-                                            className={`flex items-center gap-2.5 px-3 py-2 rounded-[4px] text-xs font-medium transition-colors ${
-                                                isJurusanTab
-                                                    ? 'bg-[var(--surface-alt)] text-[var(--btn-primary)] font-semibold'
-                                                    : 'text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--surface-alt)]'
-                                            }`}
-                                        >
-                                            <BookOpen size={14} />
-                                            <span>Kelola Jurusan</span>
-                                        </Link>
-                                    </div>
-                                )}
-                            </div>
+                                            <Link
+                                                href="/dashboard/anggota?tab=jurusan"
+                                                className={`flex items-center gap-2.5 px-3 py-2 rounded-[4px] text-xs font-medium transition-colors ${
+                                                    isJurusanTab
+                                                        ? 'bg-[var(--surface-alt)] text-[var(--btn-primary)] font-semibold'
+                                                        : 'text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--surface-alt)]'
+                                                }`}
+                                            >
+                                                <BookOpen size={14} />
+                                                <span>Kelola Jurusan</span>
+                                            </Link>
+                                        </div>
+                                    )}
+                                </div>
+                            ) : (
+                                <Link href="/dashboard/anggota" className={navItemClass(isAnggotaGroupActive)}>
+                                    <Users size={17} />
+                                    <span>Daftar Anggota</span>
+                                </Link>
+                            )
                         )}
 
                         {bottomMenuItems.map((item) => (

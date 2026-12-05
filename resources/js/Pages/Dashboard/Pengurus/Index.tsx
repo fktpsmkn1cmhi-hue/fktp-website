@@ -11,6 +11,7 @@ interface AnggotaProfile {
     angkatan: string | null;
     angkatan_fktp?: number | null;
     angkatan_sekolah?: number | null;
+    tahun_kelulusan?: number | null;
     tanggal_lahir?: string | null;
     keahlian?: string | null;
     status: string;
@@ -52,6 +53,7 @@ interface AnggotaOption {
     jurusan: string;
     angkatan?: string;
     angkatan_fktp?: string;
+    tahun_kelulusan?: string;
     tanggal_lahir?: string;
     keahlian?: string;
 }
@@ -94,6 +96,7 @@ interface Props {
 }
 
 const DIVISI_OPTIONS = ['Media', 'Acara', 'Pendidikan', 'Humas', 'Inti'] as const;
+const KELAS_OPTIONS = ['A', 'B', 'C'] as const;
 const ANGKATAN_SEKOLAH_LIST = Array.from({ length: 15 }, (_, i) => String(51 + i));
 const ANGKATAN_FKTP_LIST = Array.from({ length: 15 }, (_, i) => String(1 + i));
 const STATUS_OPTIONS = [
@@ -132,6 +135,31 @@ export default function PengurusIndex({
         return found ? found.label : raw;
     };
 
+    const getJurusanKode = (jurLabel?: string | null): string => {
+        if (!jurLabel) return '';
+        const found = jurusanOptions.find((j) => j.label === jurLabel || j.nama === jurLabel || j.kode === jurLabel);
+        if (found?.kode) return found.kode;
+        const match = jurLabel.match(/\(([^)]+)\)\s*$/);
+        return match ? match[1].trim() : '';
+    };
+
+    const formatKelasWithJurusan = (kelas?: string | null, jurusan?: string | null): string => {
+        const k = (kelas || '').trim();
+        if (!k || k === '-') return '';
+        const kode = getJurusanKode(jurusan);
+        if (/^[A-Za-z0-9]{1,2}$/.test(k) && kode) {
+            return `${kode} ${k.toUpperCase()}`;
+        }
+        return k;
+    };
+
+    const computeKelulusan = (jurLabel: string, angSekolah = '51'): string => {
+        const jur = jurusanOptions.find((j) => j.label === jurLabel || j.nama === jurLabel || j.kode === jurLabel);
+        const duration = jur?.lama_studi ?? 3;
+        const baseYear = 2026 + Math.max(0, Number(angSekolah || 51) - 51);
+        return String(baseYear + duration);
+    };
+
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [showEditModal, setShowEditModal] = useState(false);
     const [showImportModal, setShowImportModal] = useState(false);
@@ -152,9 +180,11 @@ export default function PengurusIndex({
         no_hp: string;
         divisi: string;
         jabatan: string;
+        kelas: string;
         jurusan: string;
         angkatan_sekolah: string;
         angkatan_fktp: string;
+        tahun_kelulusan: string;
         tanggal_lahir: string;
         keahlian: string;
         status: string;
@@ -167,9 +197,11 @@ export default function PengurusIndex({
         no_hp: '',
         divisi: 'Media',
         jabatan: 'Koordinator Divisi',
+        kelas: 'A',
         jurusan: '',
         angkatan_sekolah: '51',
         angkatan_fktp: '',
+        tahun_kelulusan: '2029',
         tanggal_lahir: '',
         keahlian: '',
         status: 'aktif',
@@ -183,9 +215,11 @@ export default function PengurusIndex({
         no_hp: string;
         divisi: string;
         jabatan: string;
+        kelas: string;
         jurusan: string;
         angkatan_sekolah: string;
         angkatan_fktp: string;
+        tahun_kelulusan: string;
         tanggal_lahir: string;
         keahlian: string;
         status: string;
@@ -198,9 +232,11 @@ export default function PengurusIndex({
         no_hp: '',
         divisi: 'Media',
         jabatan: 'Koordinator Divisi',
+        kelas: 'A',
         jurusan: '',
         angkatan_sekolah: '51',
         angkatan_fktp: '',
+        tahun_kelulusan: '2029',
         tanggal_lahir: '',
         keahlian: '',
         status: 'aktif',
@@ -322,15 +358,20 @@ export default function PengurusIndex({
             ? String(item.anggota_profile.angkatan_sekolah)
             : (item.anggota_profile?.angkatan && /^\d+$/.test(item.anggota_profile.angkatan) ? item.anggota_profile.angkatan : '51');
 
+        const curJurusan = normalizeJurusanValue(item.anggota_profile?.jurusan);
         editForm.setData({
             name: item.name,
             email: item.email,
             no_hp: item.no_hp || '',
             divisi: curDivisi,
             jabatan: item.anggota_profile?.jabatan || (curDivisi === 'Inti' ? 'Ketua' : 'Anggota Divisi'),
-            jurusan: normalizeJurusanValue(item.anggota_profile?.jurusan),
+            kelas: item.anggota_profile?.kelas && item.anggota_profile.kelas !== '-' ? item.anggota_profile.kelas : 'A',
+            jurusan: curJurusan,
             angkatan_sekolah: angSekolah,
             angkatan_fktp: item.anggota_profile?.angkatan_fktp ? String(item.anggota_profile.angkatan_fktp) : '',
+            tahun_kelulusan: item.anggota_profile?.tahun_kelulusan
+                ? String(item.anggota_profile.tahun_kelulusan)
+                : computeKelulusan(curJurusan, angSekolah),
             tanggal_lahir: rawTgl,
             keahlian: item.anggota_profile?.keahlian || '',
             status: item.anggota_profile?.status || 'aktif',
@@ -916,13 +957,23 @@ export default function PengurusIndex({
                                                     </div>
                                                 </td>
                                                 <td className="py-3.5 px-4">
-                                                    <div className="text-[var(--text)] font-medium">{item.anggota_profile?.jurusan || '-'}</div>
-                                                    <div className="text-[11px] text-[var(--text-secondary)] flex items-center gap-1.5 mt-0.5">
+                                                    <div className="text-[var(--text)] font-medium">
+                                                        {item.anggota_profile?.jurusan || '-'}
+                                                        {formatKelasWithJurusan(item.anggota_profile?.kelas, item.anggota_profile?.jurusan) && (
+                                                            <span className="ml-1.5 text-xs font-semibold text-[var(--btn-primary)]">
+                                                                • {formatKelasWithJurusan(item.anggota_profile?.kelas, item.anggota_profile?.jurusan)}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <div className="text-[11px] text-[var(--text-secondary)] flex items-center gap-1.5 flex-wrap mt-0.5">
                                                         <span className="font-bold text-[var(--btn-primary)] bg-[var(--btn-primary)]/10 px-1.5 py-0.5 rounded">
                                                             {item.anggota_profile?.angkatan_fktp
                                                                 ? `Angkatan ${item.anggota_profile.angkatan_fktp} (@${item.anggota_profile.angkatan_sekolah || item.anggota_profile.angkatan || '51'})`
                                                                 : `Angkatan @${item.anggota_profile?.angkatan_sekolah || item.anggota_profile?.angkatan || '51'}`}
                                                         </span>
+                                                        {item.anggota_profile?.tahun_kelulusan && (
+                                                            <span>• Lulus {item.anggota_profile.tahun_kelulusan}</span>
+                                                        )}
                                                     </div>
                                                 </td>
                                                 <td className="py-3.5 px-4">
@@ -1080,14 +1131,18 @@ export default function PengurusIndex({
                                         onChange={(e) => {
                                             const selected = anggotaOptions.find((a) => a.id === Number(e.target.value));
                                             if (selected) {
+                                                const normJur = normalizeJurusanValue(selected.jurusan);
+                                                const angSek = selected.angkatan || '51';
                                                 createForm.setData({
                                                     ...createForm.data,
                                                     name: selected.name,
                                                     email: selected.email,
                                                     no_hp: selected.no_hp || '',
-                                                    jurusan: normalizeJurusanValue(selected.jurusan),
-                                                    angkatan_sekolah: selected.angkatan || '51',
+                                                    kelas: selected.kelas && selected.kelas !== '-' ? selected.kelas : 'A',
+                                                    jurusan: normJur,
+                                                    angkatan_sekolah: angSek,
                                                     angkatan_fktp: selected.angkatan_fktp || '',
+                                                    tahun_kelulusan: selected.tahun_kelulusan || computeKelulusan(normJur, angSek),
                                                     tanggal_lahir: selected.tanggal_lahir || '',
                                                     keahlian: selected.keahlian || '',
                                                 });
@@ -1237,13 +1292,20 @@ export default function PengurusIndex({
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                                 <div>
                                     <label className="block text-xs font-semibold text-[var(--text)] mb-1">Jurusan *</label>
                                     <select
                                         required
                                         value={createForm.data.jurusan}
-                                        onChange={(e) => createForm.setData('jurusan', e.target.value)}
+                                        onChange={(e) => {
+                                            const jurVal = e.target.value;
+                                            createForm.setData((prev) => ({
+                                                ...prev,
+                                                jurusan: jurVal,
+                                                tahun_kelulusan: computeKelulusan(jurVal, prev.angkatan_sekolah),
+                                            }));
+                                        }}
                                         className="w-full text-sm bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-[var(--text)] focus:border-[var(--btn-primary)] outline-none"
                                     >
                                         <option value="">-- Pilih Jurusan --</option>
@@ -1254,6 +1316,26 @@ export default function PengurusIndex({
                                         ))}
                                     </select>
                                     {createForm.errors.jurusan && <div className="text-red-500 text-xs mt-1">{createForm.errors.jurusan}</div>}
+                                </div>
+
+                                <div>
+                                    <label className="block text-xs font-semibold text-[var(--text)] mb-1">Kelas *</label>
+                                    <select
+                                        required
+                                        value={createForm.data.kelas}
+                                        onChange={(e) => createForm.setData('kelas', e.target.value)}
+                                        className="w-full text-sm bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-[var(--text)] focus:border-[var(--btn-primary)] outline-none"
+                                    >
+                                        {KELAS_OPTIONS.map((k) => {
+                                            const kode = getJurusanKode(createForm.data.jurusan);
+                                            return (
+                                                <option key={k} value={k}>
+                                                    {kode ? `${kode} ${k}` : `Kelas ${k}`}
+                                                </option>
+                                            );
+                                        })}
+                                    </select>
+                                    {createForm.errors.kelas && <div className="text-red-500 text-xs mt-1">{createForm.errors.kelas}</div>}
                                 </div>
 
                                 <div>
@@ -1271,13 +1353,20 @@ export default function PengurusIndex({
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                                 <div>
                                     <label className="block text-xs font-semibold text-[var(--text)] mb-1">Angkatan Sekolah *</label>
                                     <select
                                         required
                                         value={createForm.data.angkatan_sekolah}
-                                        onChange={(e) => createForm.setData('angkatan_sekolah', e.target.value)}
+                                        onChange={(e) => {
+                                            const angVal = e.target.value;
+                                            createForm.setData((prev) => ({
+                                                ...prev,
+                                                angkatan_sekolah: angVal,
+                                                tahun_kelulusan: computeKelulusan(prev.jurusan, angVal),
+                                            }));
+                                        }}
                                         className="w-full text-sm bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-[var(--text)] focus:border-[var(--btn-primary)] outline-none"
                                     >
                                         {ANGKATAN_SEKOLAH_LIST.map((ang) => (
@@ -1291,7 +1380,7 @@ export default function PengurusIndex({
                                     <select
                                         value={createForm.data.angkatan_fktp}
                                         onChange={(e) => createForm.setData('angkatan_fktp', e.target.value)}
-                                        className="w-full text-sm bg-[var(--bg)] border border-[var(--border)] rounded-xl px-3 py-2 text-[var(--text)] focus:border-[var(--btn-primary)] outline-none"
+                                        className="w-full text-sm bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-[var(--text)] focus:border-[var(--btn-primary)] outline-none"
                                     >
                                         <option value="">-- Opsional --</option>
                                         {ANGKATAN_FKTP_LIST.map((ang) => (
@@ -1299,6 +1388,20 @@ export default function PengurusIndex({
                                         ))}
                                     </select>
                                     {createForm.errors.angkatan_fktp && <div className="text-red-500 text-xs mt-1">{createForm.errors.angkatan_fktp}</div>}
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-semibold text-[var(--text)] mb-1">Tahun Kelulusan *</label>
+                                    <input
+                                        type="number"
+                                        min={2026}
+                                        max={2110}
+                                        required
+                                        value={createForm.data.tahun_kelulusan}
+                                        onChange={(e) => createForm.setData('tahun_kelulusan', e.target.value)}
+                                        placeholder="2029 / 2030"
+                                        className="w-full text-sm bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3.5 py-2 text-[var(--text)] focus:border-[var(--btn-primary)] outline-none"
+                                    />
+                                    {createForm.errors.tahun_kelulusan && <div className="text-red-500 text-xs mt-1">{createForm.errors.tahun_kelulusan}</div>}
                                 </div>
                             </div>
 
@@ -1529,13 +1632,20 @@ export default function PengurusIndex({
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                                 <div>
                                     <label className="block text-xs font-semibold text-[var(--text)] mb-1">Jurusan *</label>
                                     <select
                                         required
                                         value={editForm.data.jurusan}
-                                        onChange={(e) => editForm.setData('jurusan', e.target.value)}
+                                        onChange={(e) => {
+                                            const jurVal = e.target.value;
+                                            editForm.setData((prev) => ({
+                                                ...prev,
+                                                jurusan: jurVal,
+                                                tahun_kelulusan: computeKelulusan(jurVal, prev.angkatan_sekolah),
+                                            }));
+                                        }}
                                         className="w-full text-sm bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-[var(--text)] focus:border-[var(--btn-primary)] outline-none"
                                     >
                                         <option value="">-- Pilih Jurusan --</option>
@@ -1553,6 +1663,29 @@ export default function PengurusIndex({
                                 </div>
 
                                 <div>
+                                    <label className="block text-xs font-semibold text-[var(--text)] mb-1">Kelas *</label>
+                                    <select
+                                        required
+                                        value={editForm.data.kelas}
+                                        onChange={(e) => editForm.setData('kelas', e.target.value)}
+                                        className="w-full text-sm bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-[var(--text)] focus:border-[var(--btn-primary)] outline-none"
+                                    >
+                                        {editForm.data.kelas && !KELAS_OPTIONS.includes(editForm.data.kelas as (typeof KELAS_OPTIONS)[number]) && (
+                                            <option value={editForm.data.kelas}>{editForm.data.kelas}</option>
+                                        )}
+                                        {KELAS_OPTIONS.map((k) => {
+                                            const kode = getJurusanKode(editForm.data.jurusan);
+                                            return (
+                                                <option key={k} value={k}>
+                                                    {kode ? `${kode} ${k}` : `Kelas ${k}`}
+                                                </option>
+                                            );
+                                        })}
+                                    </select>
+                                    {editForm.errors.kelas && <div className="text-red-500 text-xs mt-1">{editForm.errors.kelas}</div>}
+                                </div>
+
+                                <div>
                                     <label className="block text-xs font-semibold text-[var(--text)] mb-1">Status Keaktifan *</label>
                                     <select
                                         value={editForm.data.status}
@@ -1567,13 +1700,20 @@ export default function PengurusIndex({
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                                 <div>
                                     <label className="block text-xs font-semibold text-[var(--text)] mb-1">Angkatan Sekolah *</label>
                                     <select
                                         required
                                         value={editForm.data.angkatan_sekolah}
-                                        onChange={(e) => editForm.setData('angkatan_sekolah', e.target.value)}
+                                        onChange={(e) => {
+                                            const angVal = e.target.value;
+                                            editForm.setData((prev) => ({
+                                                ...prev,
+                                                angkatan_sekolah: angVal,
+                                                tahun_kelulusan: computeKelulusan(prev.jurusan, angVal),
+                                            }));
+                                        }}
                                         className="w-full text-sm bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-[var(--text)] focus:border-[var(--btn-primary)] outline-none"
                                     >
                                         {ANGKATAN_SEKOLAH_LIST.map((ang) => (
@@ -1587,7 +1727,7 @@ export default function PengurusIndex({
                                     <select
                                         value={editForm.data.angkatan_fktp}
                                         onChange={(e) => editForm.setData('angkatan_fktp', e.target.value)}
-                                        className="w-full text-sm bg-[var(--bg)] border border-[var(--border)] rounded-xl px-3 py-2 text-[var(--text)] focus:border-[var(--btn-primary)] outline-none"
+                                        className="w-full text-sm bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-[var(--text)] focus:border-[var(--btn-primary)] outline-none"
                                     >
                                         <option value="">-- Opsional --</option>
                                         {ANGKATAN_FKTP_LIST.map((ang) => (
@@ -1595,6 +1735,20 @@ export default function PengurusIndex({
                                         ))}
                                     </select>
                                     {editForm.errors.angkatan_fktp && <div className="text-red-500 text-xs mt-1">{editForm.errors.angkatan_fktp}</div>}
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-semibold text-[var(--text)] mb-1">Tahun Kelulusan *</label>
+                                    <input
+                                        type="number"
+                                        min={2026}
+                                        max={2110}
+                                        required
+                                        value={editForm.data.tahun_kelulusan}
+                                        onChange={(e) => editForm.setData('tahun_kelulusan', e.target.value)}
+                                        placeholder="2029 / 2030"
+                                        className="w-full text-sm bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3.5 py-2 text-[var(--text)] focus:border-[var(--btn-primary)] outline-none"
+                                    />
+                                    {editForm.errors.tahun_kelulusan && <div className="text-red-500 text-xs mt-1">{editForm.errors.tahun_kelulusan}</div>}
                                 </div>
                             </div>
 

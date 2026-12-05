@@ -77,6 +77,7 @@ interface Props {
         sort?: string;
     };
     canManage?: boolean;
+    canExport?: boolean;
     showTrash?: boolean;
     trashCount?: number;
     angkatanOptions?: AngkatanOption[];
@@ -88,6 +89,7 @@ export default function AnggotaIndex({
     stats,
     filters = {},
     canManage = false,
+    canExport = false,
     showTrash = false,
     trashCount = 0,
     angkatanOptions = [],
@@ -95,12 +97,10 @@ export default function AnggotaIndex({
 }: Props) {
     const { props: pageProps, url } = usePage<PageProps>();
     const isAdmin = pageProps.auth?.user?.role === 'admin';
-    const isAuthorized = Boolean(
-        pageProps.auth?.user?.is_authorized_officer || isAdmin || canManage
-    );
+    const isAuthorized = Boolean(canManage);
 
     const resolveTabFromUrl = (currentUrl: string): 'anggota' | 'jurusan' => {
-        if (currentUrl.includes('tab=jurusan')) return 'jurusan';
+        if (isAuthorized && currentUrl.includes('tab=jurusan')) return 'jurusan';
         return 'anggota';
     };
 
@@ -162,6 +162,14 @@ export default function AnggotaIndex({
     };
 
     const defaultJurusanLabel = jurusanOptions[0]?.label ?? '';
+    const KELAS_OPTIONS = ['A', 'B', 'C'] as const;
+    const getJurusanKode = (jurLabel?: string | null): string => {
+        if (!jurLabel) return '';
+        const found = jurusanOptions.find((j) => j.label === jurLabel || j.nama === jurLabel || j.kode === jurLabel);
+        if (found?.kode) return found.kode;
+        const match = jurLabel.match(/\(([^)]+)\)\s*$/);
+        return match ? match[1].trim() : '';
+    };
     const computeKelulusanByJurusan = (jurLabel: string): string => {
         const jur = jurusanOptions.find((j) => j.label === jurLabel || j.nama === jurLabel || j.kode === jurLabel);
         const duration = jur?.lama_studi ?? 3;
@@ -185,6 +193,7 @@ export default function AnggotaIndex({
         no_hp: '',
         angkatan_fktp: '',
         angkatan_sekolah: '51',
+        kelas: 'A',
         jurusan: defaultJurusanLabel,
         tahun_kelulusan: computeKelulusanByJurusan(defaultJurusanLabel),
         password: '',
@@ -196,6 +205,7 @@ export default function AnggotaIndex({
         no_hp: '',
         angkatan_fktp: '',
         angkatan_sekolah: '51',
+        kelas: 'A',
         jurusan: defaultJurusanLabel,
         tahun_kelulusan: computeKelulusanByJurusan(defaultJurusanLabel),
         password: '',
@@ -235,6 +245,7 @@ export default function AnggotaIndex({
             no_hp: user.no_hp || '',
             angkatan_fktp: user.anggota_profile?.angkatan_fktp ? String(user.anggota_profile.angkatan_fktp) : '',
             angkatan_sekolah: String(Math.max(51, user.anggota_profile?.angkatan_sekolah ?? 51)),
+            kelas: user.anggota_profile?.kelas && user.anggota_profile.kelas !== '-' ? user.anggota_profile.kelas : 'A',
             jurusan: currentJurusan,
             tahun_kelulusan: user.anggota_profile?.tahun_kelulusan
                 ? String(user.anggota_profile.tahun_kelulusan)
@@ -257,13 +268,13 @@ export default function AnggotaIndex({
     };
 
     const handleDelete = (user: UserItem) => {
-        if (confirm(`Pindahkan data "${user.name}" ke Tong Sampah?`)) {
+        if (confirm(`Pindahkan data "${user.name}" ke Baru Dihapus?`)) {
             router.delete(route('dashboard.anggota.destroy', user.id));
         }
     };
 
     const handleRestore = (user: UserItem) => {
-        if (confirm(`Pulihkan data "${user.name}" dari tong sampah?`)) {
+        if (confirm(`Pulihkan data "${user.name}" dari Baru Dihapus?`)) {
             router.post(route('dashboard.anggota.restore', user.id));
         }
     };
@@ -337,38 +348,40 @@ export default function AnggotaIndex({
     };
 
     return (
-        <DashboardLayout title="Kelola Anggota">
-            <Head title={`Kelola Anggota ${showTrash ? '(Baru Dihapus) ' : ''}- Dashboard FKTP`} />
+        <DashboardLayout title={isAuthorized ? 'Kelola Anggota' : 'Daftar Anggota'}>
+            <Head title={`${isAuthorized ? 'Kelola Anggota' : 'Daftar Anggota'} ${showTrash ? '(Baru Dihapus) ' : ''}- Dashboard FKTP`} />
 
             <div className="flex flex-col gap-6">
-                {/* Submenu Navigation: Daftar Anggota | Kelola Angkatan | Akun Anggota */}
-                <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] pb-3">
-                    <button
-                        type="button"
-                        onClick={() => setActiveSection('anggota')}
-                        className={`px-4 py-2 rounded-[4px] text-xs font-semibold uppercase tracking-[0.08em] border transition-colors ${
-                            activeSection === 'anggota'
-                                ? 'bg-[var(--btn-primary)] text-[var(--btn-primary-text)] border-[var(--btn-primary)]'
-                                : 'bg-[var(--surface)] text-[var(--text-secondary)] border-[var(--border)] hover:text-[var(--text)]'
-                        }`}
-                    >
-                        Daftar Anggota
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setActiveSection('jurusan')}
-                        className={`px-4 py-2 rounded-[4px] text-xs font-semibold uppercase tracking-[0.08em] border transition-colors ${
-                            activeSection === 'jurusan'
-                                ? 'bg-[var(--btn-primary)] text-[var(--btn-primary-text)] border-[var(--btn-primary)]'
-                                : 'bg-[var(--surface)] text-[var(--text-secondary)] border-[var(--border)] hover:text-[var(--text)]'
-                        }`}
-                    >
-                        Kelola Jurusan ({jurusanOptions.length})
-                    </button>
-                </div>
+                {/* Submenu Navigation: hanya tampil jika memiliki akses Kelola Jurusan */}
+                {isAuthorized && (
+                    <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] pb-3">
+                        <button
+                            type="button"
+                            onClick={() => setActiveSection('anggota')}
+                            className={`px-4 py-2 rounded-[4px] text-xs font-semibold uppercase tracking-[0.08em] border transition-colors ${
+                                activeSection === 'anggota'
+                                    ? 'bg-[var(--btn-primary)] text-[var(--btn-primary-text)] border-[var(--btn-primary)]'
+                                    : 'bg-[var(--surface)] text-[var(--text-secondary)] border-[var(--border)] hover:text-[var(--text)]'
+                            }`}
+                        >
+                            Daftar Anggota
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setActiveSection('jurusan')}
+                            className={`px-4 py-2 rounded-[4px] text-xs font-semibold uppercase tracking-[0.08em] border transition-colors ${
+                                activeSection === 'jurusan'
+                                    ? 'bg-[var(--btn-primary)] text-[var(--btn-primary-text)] border-[var(--btn-primary)]'
+                                    : 'bg-[var(--surface)] text-[var(--text-secondary)] border-[var(--border)] hover:text-[var(--text)]'
+                            }`}
+                        >
+                            Kelola Jurusan ({jurusanOptions.length})
+                        </button>
+                    </div>
+                )}
 
                 {/* Bagian Kelola Jurusan (CRUD) */}
-                {activeSection === 'jurusan' && (
+                {isAuthorized && activeSection === 'jurusan' && (
                     <div className="bg-[var(--surface)] rounded-[4px] p-6 border border-[var(--border)] space-y-5">
                         <div className="pb-4 border-b border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                             <div>
@@ -523,51 +536,57 @@ export default function AnggotaIndex({
                     </div>
 
                     <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-                        {/* Download / Export Buttons */}
-                        <a
-                            href={route('dashboard.anggota.export-excel', {
-                                role: roleFilter || undefined,
-                                divisi: divisiFilter || undefined,
-                                search: search || undefined,
-                            })}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 transition-all shadow-sm"
-                            title="Unduh data anggota dalam format Excel (.csv)"
-                        >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                            </svg>
-                            <span>Ekspor Excel</span>
-                        </a>
+                        {/* Download / Export Buttons (Hanya Admin, Pengurus Inti, atau Mentor) */}
+                        {canExport && (
+                            <>
+                                <a
+                                    href={route('dashboard.anggota.export-excel', {
+                                        role: roleFilter || undefined,
+                                        divisi: divisiFilter || undefined,
+                                        search: search || undefined,
+                                    })}
+                                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 transition-all shadow-sm"
+                                    title="Unduh data anggota dalam format Excel (.csv)"
+                                >
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                    </svg>
+                                    <span>Ekspor Excel</span>
+                                </a>
 
-                        <a
-                            href={route('dashboard.anggota.export-pdf', {
-                                role: roleFilter || undefined,
-                                divisi: divisiFilter || undefined,
-                                search: search || undefined,
-                            })}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 transition-all shadow-sm"
-                            title="Unduh dokumen direktori anggota dalam format PDF (.pdf)"
-                        >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-                            </svg>
-                            <span>Unduh PDF</span>
-                        </a>
+                                <a
+                                    href={route('dashboard.anggota.export-pdf', {
+                                        role: roleFilter || undefined,
+                                        divisi: divisiFilter || undefined,
+                                        search: search || undefined,
+                                    })}
+                                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 transition-all shadow-sm"
+                                    title="Unduh dokumen direktori anggota dalam format PDF (.pdf)"
+                                >
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                                    </svg>
+                                    <span>Unduh PDF</span>
+                                </a>
+                            </>
+                        )}
 
-                        {/* Toggle Trash Button */}
-                        <Link
-                            href={route('dashboard.anggota', showTrash ? {} : { trash: 1 })}
-                            className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold border transition-all ${
-                                showTrash
-                                    ? 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'
-                                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                            }`}
-                        >
-                            <span className="material-symbols-outlined text-[18px]">
-                                {showTrash ? 'inventory_2' : 'delete'}
-                            </span>
-                            <span>{showTrash ? 'Kembali ke Anggota Aktif' : `Baru Dihapus (${trashCount})`}</span>
-                        </Link>
+                        {/* Toggle Trash Button (Hanya Admin & Pengurus Inti) */}
+                        {isAuthorized && (
+                            <Link
+                                href={route('dashboard.anggota', showTrash ? {} : { trash: 1 })}
+                                className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold border transition-all ${
+                                    showTrash
+                                        ? 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'
+                                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                                }`}
+                            >
+                                <span className="material-symbols-outlined text-[18px]">
+                                    {showTrash ? 'inventory_2' : 'delete'}
+                                </span>
+                                <span>{showTrash ? 'Kembali ke Anggota Aktif' : `Baru Dihapus (${trashCount})`}</span>
+                            </Link>
+                        )}
 
                         {isAuthorized && !showTrash && (
                             <>
@@ -598,7 +617,7 @@ export default function AnggotaIndex({
                 </div>
 
                 {/* Stats Row */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className={`grid grid-cols-1 sm:grid-cols-2 ${isAuthorized ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-4`}>
                     <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 flex items-center gap-4">
                         <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
                             <span className="material-symbols-outlined text-2xl">groups</span>
@@ -629,15 +648,17 @@ export default function AnggotaIndex({
                         </div>
                     </div>
 
-                    <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
-                            <span className="material-symbols-outlined text-2xl">delete_sweep</span>
+                    {isAuthorized && (
+                        <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 flex items-center gap-4">
+                            <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+                                <span className="material-symbols-outlined text-2xl">delete_sweep</span>
+                            </div>
+                            <div>
+                                <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Baru Dihapus</div>
+                                <div className="text-2xl font-black text-slate-800 mt-0.5">{trashCount} Anggota</div>
+                            </div>
                         </div>
-                        <div>
-                            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Tong Sampah</div>
-                            <div className="text-2xl font-black text-slate-800 mt-0.5">{trashCount} Anggota</div>
-                        </div>
-                    </div>
+                    )}
                 </div>
 
                 {/* Filter & Search Bar */}
@@ -785,7 +806,7 @@ export default function AnggotaIndex({
                                                 <span className="material-symbols-outlined text-2xl">person_off</span>
                                             </div>
                                             <p className="text-sm font-semibold text-slate-600">
-                                                {showTrash ? 'Tong sampah anggota kosong.' : 'Tidak ada data anggota ditemukan.'}
+                                                {showTrash ? 'Daftar Baru Dihapus kosong.' : 'Tidak ada data anggota ditemukan.'}
                                             </p>
                                         </td>
                                     </tr>
@@ -1017,7 +1038,7 @@ export default function AnggotaIndex({
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                 <div>
                                     <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
                                         Jurusan <span className="text-red-500">*</span>
@@ -1043,6 +1064,29 @@ export default function AnggotaIndex({
                                     </select>
                                     {createForm.errors.jurusan && (
                                         <p className="text-xs text-red-500 mt-1">{createForm.errors.jurusan}</p>
+                                    )}
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+                                        Kelas <span className="text-red-500">*</span>
+                                    </label>
+                                    <select
+                                        value={createForm.data.kelas}
+                                        onChange={(e) => createForm.setData('kelas', e.target.value)}
+                                        className="w-full px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 bg-white text-slate-800"
+                                        required
+                                    >
+                                        {KELAS_OPTIONS.map((k) => {
+                                            const kode = getJurusanKode(createForm.data.jurusan);
+                                            return (
+                                                <option key={k} value={k}>
+                                                    {kode ? `${kode} ${k}` : `Kelas ${k}`}
+                                                </option>
+                                            );
+                                        })}
+                                    </select>
+                                    {createForm.errors.kelas && (
+                                        <p className="text-xs text-red-500 mt-1">{createForm.errors.kelas}</p>
                                     )}
                                 </div>
                                 <div>
@@ -1206,7 +1250,7 @@ export default function AnggotaIndex({
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                 <div>
                                     <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
                                         Jurusan <span className="text-red-500">*</span>
@@ -1235,6 +1279,32 @@ export default function AnggotaIndex({
                                     </select>
                                     {editForm.errors.jurusan && (
                                         <p className="text-xs text-red-500 mt-1">{editForm.errors.jurusan}</p>
+                                    )}
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+                                        Kelas <span className="text-red-500">*</span>
+                                    </label>
+                                    <select
+                                        value={editForm.data.kelas}
+                                        onChange={(e) => editForm.setData('kelas', e.target.value)}
+                                        className="w-full px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 bg-white text-slate-800"
+                                        required
+                                    >
+                                        {editForm.data.kelas && !KELAS_OPTIONS.includes(editForm.data.kelas as (typeof KELAS_OPTIONS)[number]) && (
+                                            <option value={editForm.data.kelas}>{editForm.data.kelas}</option>
+                                        )}
+                                        {KELAS_OPTIONS.map((k) => {
+                                            const kode = getJurusanKode(editForm.data.jurusan);
+                                            return (
+                                                <option key={k} value={k}>
+                                                    {kode ? `${kode} ${k}` : `Kelas ${k}`}
+                                                </option>
+                                            );
+                                        })}
+                                    </select>
+                                    {editForm.errors.kelas && (
+                                        <p className="text-xs text-red-500 mt-1">{editForm.errors.kelas}</p>
                                     )}
                                 </div>
                                 <div>
