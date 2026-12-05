@@ -633,7 +633,7 @@ export default function AnggotaIndex({
                             <span className="material-symbols-outlined text-2xl">shield_person</span>
                         </div>
                         <div>
-                            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Pengurus Harian</div>
+                            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Pengurus</div>
                             <div className="text-2xl font-black text-slate-800 mt-0.5">{stats.total_pengurus} Siswa</div>
                         </div>
                     </div>

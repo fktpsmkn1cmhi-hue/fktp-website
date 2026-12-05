@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { Berita, Kegiatan } from '@/types';
 import PublicLayout from '@/Layouts/PublicLayout';
@@ -14,11 +13,9 @@ import {
     Eye,
     Hash,
     Home,
-    Link2,
     Medal,
     MessageSquare,
     Newspaper,
-    Quote,
     Send,
     ShieldCheck,
     Trophy,
@@ -34,29 +31,11 @@ export default function BeritaShow({
     berita,
     relatedNews,
 }: BeritaShowProps) {
-    const [copied, setCopied] = useState(false);
-
     const { data, setData, post, processing, reset } = useForm({
         nama: '',
         kelas_atau_status: '',
         pesan: '',
     });
-
-    const handleCopyLink = () => {
-        if (typeof window !== 'undefined') {
-            navigator.clipboard.writeText(window.location.href);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
-        }
-    };
-
-    const handleShareWhatsApp = () => {
-        if (typeof window !== 'undefined') {
-            const url = encodeURIComponent(window.location.href);
-            const text = encodeURIComponent(`Simak berita FKTP: ${berita.judul} `);
-            window.open(`https://api.whatsapp.com/send?text=${text}${url}`, '_blank');
-        }
-    };
 
     const handleCommentSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -170,25 +149,6 @@ export default function BeritaShow({
                                         </div>
                                     </div>
                                 </div>
-
-                                <div className="flex items-center gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={handleShareWhatsApp}
-                                        className="editorial-btn-secondary px-4 py-2 inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.1em]"
-                                    >
-                                        <MessageSquare size={14} className="text-[var(--accent)]" />
-                                        <span>WhatsApp</span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={handleCopyLink}
-                                        className="editorial-btn-secondary px-4 py-2 inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.1em]"
-                                    >
-                                        <Link2 size={14} />
-                                        <span>{copied ? 'Tersalin' : 'Salin Tautan'}</span>
-                                    </button>
-                                </div>
                             </div>
                         </div>
                     </div>
@@ -286,52 +246,6 @@ export default function BeritaShow({
                                     </div>
                                 )}
 
-                                {/* Quote Card */}
-                                <blockquote className="relative p-8 rounded-[4px] bg-[#1E3A8A] dark:bg-[#0E1733] text-white border border-[#1F2B52] space-y-5">
-                                    <Quote size={28} className="text-[#39FF88] opacity-80" />
-                                    <p className="font-serif text-2xl sm:text-3xl italic leading-snug text-white">
-                                        "Kemenangan dan karya besar ini adalah buah dari ketekunan seluruh anggota. Melalui FKTP, kita membuktikan bahwa gagasan siswa SMA pun bernilai nyata bagi kemajuan bersama."
-                                    </p>
-                                    <div className="pt-4 border-t border-white/15 flex items-center justify-between">
-                                        <div>
-                                            <p className="text-sm font-semibold text-white">Tim Inovasi &amp; Riset</p>
-                                            <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#98A4C4]">
-                                                Anggota Aktif FKTP 2024/2025
-                                            </p>
-                                        </div>
-                                        <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#39FF88]">
-                                            FKTP Editorial
-                                        </span>
-                                    </div>
-                                </blockquote>
-
-                                {/* Author Card */}
-                                <div className="p-6 rounded-[4px] bg-[var(--surface)] border border-[var(--border)] flex flex-col sm:flex-row items-center gap-6">
-                                    <div className="w-16 h-16 rounded-[4px] overflow-hidden shrink-0 border border-[var(--border)]">
-                                        <img
-                                            src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=200&auto=format&fit=crop"
-                                            alt="Nabila Salsabila"
-                                            className="w-full h-full object-cover"
-                                        />
-                                    </div>
-                                    <div className="space-y-1.5 text-center sm:text-left flex-1">
-                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                                            <h4 className="font-serif text-2xl font-semibold text-[var(--text)]">
-                                                Nabila Salsabila
-                                            </h4>
-                                            <span className="font-mono text-[10px] uppercase tracking-[0.12em] px-2.5 py-1 rounded-[4px] border border-[var(--border)] bg-[var(--bg)] text-[var(--accent)] inline-block">
-                                                Redaktur Berita
-                                            </span>
-                                        </div>
-                                        <p className="font-mono text-[11px] uppercase tracking-[0.08em] text-[var(--btn-primary)]">
-                                            Divisi Komunikasi &amp; Media Kreatif FKTP
-                                        </p>
-                                        <p className="text-sm text-[var(--text-secondary)] leading-[1.6]">
-                                            Peliput giat ilmiah dan koordinator warta siswa FKTP. Gemar menulis narasi pemuda, fotografi dokumenter, dan teknologi sains terapan.
-                                        </p>
-                                    </div>
-                                </div>
-
                                 {/* Comments Section */}
                                 <section className="mt-4 space-y-6">
                                     <div className="flex items-center justify-between pb-4 border-b border-[var(--border)]">
@@ -371,7 +285,7 @@ export default function BeritaShow({
                                                         type="text"
                                                         value={data.kelas_atau_status}
                                                         onChange={(e) => setData('kelas_atau_status', e.target.value)}
-                                                        placeholder="Contoh: Siswa Kelas X-2 / Guru"
+                                                        placeholder="Contoh: SIJA C / Guru"
                                                         className="w-full px-4 py-2.5 rounded-[4px] bg-[var(--bg)] text-[var(--text)] text-sm border border-[var(--border)] focus:outline-none focus:border-[var(--btn-primary)]"
                                                     />
                                                 </div>
