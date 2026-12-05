@@ -273,6 +273,20 @@ class PengurusDashboardController extends Controller
         $angkatan = (string) $angkatanSekolah;
         $tahunAngkatan = 2026 + ($angkatanSekolah - 51);
         $tahunKelulusan = ! empty($validated['tahun_kelulusan']) ? (int) $validated['tahun_kelulusan'] : null;
+
+        $isKoangJabatan = str_contains(strtolower($jabatan), 'koang') || str_contains(strtolower($jabatan), 'koordinator angkatan');
+        if ($isKoangJabatan) {
+            if (! $request->user()->isAdmin()) {
+                abort(403, 'Hanya Admin yang berwenang menetapkan jabatan Koordinator Angkatan (Koang).');
+            }
+            if ($divisi !== 'Inti' || $angkatanSekolah !== 51 || ($angkatanFktp !== null && $angkatanFktp !== 1)) {
+                return back()
+                    ->withErrors(['jabatan' => 'Jabatan Koordinator Angkatan (Koang) hanya diperbolehkan untuk Divisi Inti Angkatan 1 (@51).'])
+                    ->withInput();
+            }
+            $angkatanFktp = 1;
+        }
+
         $tanggalLahir = ! empty($validated['tanggal_lahir']) ? $validated['tanggal_lahir'] : null;
         $keahlian = ! empty($validated['keahlian']) ? trim($validated['keahlian']) : null;
         $status = ! empty($validated['status']) ? $validated['status'] : 'aktif';
@@ -495,6 +509,20 @@ class PengurusDashboardController extends Controller
         $tahunKelulusan = array_key_exists('tahun_kelulusan', $validated) && $validated['tahun_kelulusan'] !== null && $validated['tahun_kelulusan'] !== ''
             ? (int) $validated['tahun_kelulusan']
             : $user->anggotaProfile?->tahun_kelulusan;
+
+        $isKoangJabatan = str_contains(strtolower($jabatan), 'koang') || str_contains(strtolower($jabatan), 'koordinator angkatan');
+        if ($isKoangJabatan) {
+            if (! $request->user()->isAdmin()) {
+                abort(403, 'Hanya Admin yang berwenang menetapkan jabatan Koordinator Angkatan (Koang).');
+            }
+            if ($divisi !== 'Inti' || $angkatanSekolah !== 51 || ($angkatanFktp !== null && $angkatanFktp !== 1)) {
+                return back()
+                    ->withErrors(['jabatan' => 'Jabatan Koordinator Angkatan (Koang) hanya diperbolehkan untuk Divisi Inti Angkatan 1 (@51).'])
+                    ->withInput();
+            }
+            $angkatanFktp = 1;
+        }
+
         $tanggalLahir = ! empty($validated['tanggal_lahir']) ? $validated['tanggal_lahir'] : null;
         $keahlian = ! empty($validated['keahlian']) ? trim($validated['keahlian']) : null;
         $status = ! empty($validated['status']) ? $validated['status'] : ($user->anggotaProfile?->status ?? 'aktif');

@@ -120,6 +120,7 @@ export default function PengurusIndex({
     anggotaOptions = [],
 }: Props) {
     const { props: pageProps } = usePage<PageProps>();
+    const isAdmin = pageProps.auth?.user?.role === 'admin';
     const [search, setSearch] = useState(filters.search || '');
     const [divisiFilter, setDivisiFilter] = useState(filters.divisi || '');
     const [angkatanFilter, setAngkatanFilter] = useState(filters.angkatan || '');
@@ -1281,12 +1282,19 @@ export default function PengurusIndex({
                                         className="w-full text-sm bg-[var(--surface-alt)]/50 border border-[var(--border)] rounded-xl px-3 py-2 text-[var(--text)] focus:border-[var(--btn-primary)] outline-none"
                                     >
                                         {createForm.data.divisi === 'Inti'
-                                            ? JABATAN_INTI.map((jab) => (
-                                                <option key={jab} value={jab}>{jab}</option>
-                                            ))
+                                            ? [
+                                                  ...JABATAN_INTI,
+                                                  ...(isAdmin &&
+                                                  createForm.data.angkatan_sekolah === '51' &&
+                                                  (createForm.data.angkatan_fktp === '' || createForm.data.angkatan_fktp === '1')
+                                                      ? ['Koordinator Angkatan (Koang)']
+                                                      : []),
+                                              ].map((jab) => (
+                                                  <option key={jab} value={jab}>{jab}</option>
+                                              ))
                                             : JABATAN_NON_INTI.map((jab) => (
-                                                <option key={jab} value={jab}>{jab}</option>
-                                            ))}
+                                                  <option key={jab} value={jab}>{jab}</option>
+                                              ))}
                                     </select>
                                     {createForm.errors.jabatan && <div className="text-red-500 text-xs mt-1">{createForm.errors.jabatan}</div>}
                                 </div>
@@ -1364,6 +1372,7 @@ export default function PengurusIndex({
                                             createForm.setData((prev) => ({
                                                 ...prev,
                                                 angkatan_sekolah: angVal,
+                                                jabatan: angVal !== '51' && prev.jabatan === 'Koordinator Angkatan (Koang)' ? 'Ketua' : prev.jabatan,
                                                 tahun_kelulusan: computeKelulusan(prev.jurusan, angVal),
                                             }));
                                         }}
@@ -1621,12 +1630,19 @@ export default function PengurusIndex({
                                         className="w-full text-sm bg-[var(--surface-alt)]/50 border border-[var(--border)] rounded-xl px-3 py-2 text-[var(--text)] focus:border-[var(--btn-primary)] outline-none"
                                     >
                                         {editForm.data.divisi === 'Inti'
-                                            ? JABATAN_INTI.map((jab) => (
-                                                <option key={jab} value={jab}>{jab}</option>
-                                            ))
+                                            ? [
+                                                  ...JABATAN_INTI,
+                                                  ...(isAdmin &&
+                                                  editForm.data.angkatan_sekolah === '51' &&
+                                                  (editForm.data.angkatan_fktp === '' || editForm.data.angkatan_fktp === '1')
+                                                      ? ['Koordinator Angkatan (Koang)']
+                                                      : []),
+                                              ].map((jab) => (
+                                                  <option key={jab} value={jab}>{jab}</option>
+                                              ))
                                             : JABATAN_NON_INTI.map((jab) => (
-                                                <option key={jab} value={jab}>{jab}</option>
-                                            ))}
+                                                  <option key={jab} value={jab}>{jab}</option>
+                                              ))}
                                     </select>
                                     {editForm.errors.jabatan && <div className="text-red-500 text-xs mt-1">{editForm.errors.jabatan}</div>}
                                 </div>
@@ -1711,6 +1727,7 @@ export default function PengurusIndex({
                                             editForm.setData((prev) => ({
                                                 ...prev,
                                                 angkatan_sekolah: angVal,
+                                                jabatan: angVal !== '51' && prev.jabatan === 'Koordinator Angkatan (Koang)' ? 'Ketua' : prev.jabatan,
                                                 tahun_kelulusan: computeKelulusan(prev.jurusan, angVal),
                                             }));
                                         }}

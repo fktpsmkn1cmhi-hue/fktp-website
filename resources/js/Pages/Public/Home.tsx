@@ -2,6 +2,7 @@ import { Head, Link } from '@inertiajs/react';
 import { Berita, KategoriBerita, Kegiatan } from '@/types';
 import PublicLayout from '@/Layouts/PublicLayout';
 import NewsCard from '@/Components/NewsCard';
+import ScrollReveal from '@/Components/ScrollReveal';
 import UpcomingAgendaWidget from '@/Components/Sidebar/UpcomingAgendaWidget';
 import PopularTopicsWidget from '@/Components/Sidebar/PopularTopicsWidget';
 import StatsHighlightWidget from '@/Components/Sidebar/StatsHighlightWidget';
@@ -12,7 +13,6 @@ import {
     Camera,
     ChevronRight,
     Clock,
-    Cpu,
     Eye,
     Newspaper,
     Radio,
@@ -32,6 +32,9 @@ interface HomeProps {
         totalTropi: string;
         totalProyek: string;
         totalAnggota: string;
+        totalTrofiCount?: number;
+        totalProyekCount?: number;
+        totalAnggotaCount?: number;
     };
 }
 
@@ -39,7 +42,6 @@ export default function Home({
     featuredNews,
     latestNews,
     upcomingEvents,
-    stats,
 }: HomeProps) {
     function formatDate(dateStr: string) {
         try {
@@ -58,155 +60,40 @@ export default function Home({
             <Head title="Website Resmi Ekstrakurikuler FKTP SMKN 1 Cimahi" />
 
             <div className="flex flex-col w-full">
-                {/* HERO ASIMETRIS */}
+                {/* HERO */}
                 <section className="relative w-full bg-[var(--surface)] border-b border-[var(--border)] overflow-hidden py-12 sm:py-16 lg:py-20">
                     <div className="max-w-[1280px] mx-auto px-4 sm:px-8 lg:px-12">
-                        {/* Asymmetric 12-Col Split */}
-                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
-                            {/* Left Column: Large Left-Aligned Serif Title & Actions (8 cols) */}
-                            <div className="lg:col-span-8 space-y-8">
-                                <h1 className="font-serif text-[42px] sm:text-[56px] lg:text-[64px] font-semibold text-[var(--text)] leading-[1.04] tracking-[-0.015em] text-left">
-                                    Wadah Kreasi, Prestasi, dan Jejak Karya Siswa FKTP
-                                </h1>
+                        <div className="max-w-4xl space-y-8">
+                            <h1 className="font-serif text-[42px] sm:text-[56px] lg:text-[64px] font-semibold text-[var(--text)] leading-[1.04] tracking-[-0.015em] text-left">
+                                Wadah Kreasi, Prestasi, dan Jejak Karya Siswa FKTP
+                            </h1>
 
-                                <p className="text-[17px] sm:text-[18px] text-[var(--text-secondary)] leading-[1.7] max-w-2xl">
-                                    Forum Kancah Teknologi Pembangunan SMKN 1 Cimahi mengembangkan potensi siswa melalui riset teknologi terapan, kepemimpinan, dan inovasi rekayasa, serta menorehkan prestasi di tingkat regional maupun nasional.
-                                </p>
+                            <p className="text-[17px] sm:text-[18px] text-[var(--text-secondary)] leading-[1.7] max-w-2xl">
+                                Forum Kancah Teknologi Pembangunan SMKN 1 Cimahi mengembangkan potensi siswa melalui riset teknologi terapan, kepemimpinan, dan inovasi rekayasa, serta menorehkan prestasi di tingkat regional maupun nasional.
+                            </p>
 
-                                <div className="pt-2 flex flex-wrap items-center gap-4">
-                                    <Link
-                                        href="/pendaftaran"
-                                        className="editorial-btn-primary px-6 py-3.5 inline-flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.08em]"
-                                    >
-                                        <UserPlus size={16} />
-                                        <span>Daftar User</span>
-                                    </Link>
-                                    <Link
-                                        href="/kegiatan"
-                                        className="editorial-btn-secondary px-6 py-3.5 inline-flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.08em]"
-                                    >
-                                        <Calendar size={16} className="text-[var(--btn-primary)]" />
-                                        <span>Jelajahi Kegiatan</span>
-                                    </Link>
-                                    <Link
-                                        href="/berita"
-                                        className="px-4 py-3 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)] hover:text-[var(--btn-primary)] transition-colors"
-                                    >
-                                        <span>Lihat Berita</span>
-                                        <ArrowRight size={15} />
-                                    </Link>
-                                </div>
-                            </div>
-
-                            {/* Right Column: Thin SVG Circuit Visual & Spec Telemetry Ledger (4 cols) */}
-                            <div className="lg:col-span-4 space-y-6">
-                                <div className="relative rounded-[4px] border border-[var(--border)] bg-[var(--bg)] p-6 overflow-hidden">
-                                    <div className="flex items-center justify-between mb-4">
-                                        <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
-                                            SMKN 1 Cimahi
-                                        </span>
-                                        <Cpu size={14} className="text-[var(--accent)]" />
-                                    </div>
-
-                                    {/* Precision Thin SVG Circuit Board Visual */}
-                                    <svg
-                                        viewBox="0 0 320 180"
-                                        fill="none"
-                                        xmlns="http://www.w3.org/2000/svg"
-                                        className="w-full h-auto"
-                                        aria-hidden="true"
-                                    >
-                                        <path
-                                            d="M0 45H320M0 90H320M0 135H320M80 0V180M160 0V180M240 0V180"
-                                            stroke="currentColor"
-                                            className="text-[var(--border)]"
-                                            strokeWidth="0.75"
-                                            strokeDasharray="3 3"
-                                        />
-                                        <path
-                                            d="M20 45H96L120 69H200L224 45H296"
-                                            stroke="currentColor"
-                                            className="text-[var(--btn-primary)]"
-                                            strokeWidth="1.25"
-                                        />
-                                        <path
-                                            d="M20 90H80L104 114H184L208 90H300"
-                                            stroke="currentColor"
-                                            className="text-[var(--text-secondary)]"
-                                            strokeWidth="1"
-                                        />
-                                        <path
-                                            d="M44 135H136L160 111H240L264 135H300"
-                                            stroke="currentColor"
-                                            className="text-[var(--btn-primary)]"
-                                            strokeWidth="1.15"
-                                        />
-                                        <path
-                                            d="M160 20V69M160 111V162"
-                                            stroke="currentColor"
-                                            className="text-[var(--text-secondary)]"
-                                            strokeWidth="1"
-                                        />
-                                        <rect
-                                            x="126"
-                                            y="69"
-                                            width="68"
-                                            height="42"
-                                            rx="2"
-                                            fill="var(--surface)"
-                                            stroke="currentColor"
-                                            className="text-[var(--btn-primary)]"
-                                            strokeWidth="1.25"
-                                        />
-                                        <text
-                                            x="160"
-                                            y="94"
-                                            textAnchor="middle"
-                                            fill="currentColor"
-                                            className="text-[var(--text)] font-sans font-semibold"
-                                            fontSize="10"
-                                            letterSpacing="1.5"
-                                        >
-                                            FKTP
-                                        </text>
-                                        <circle cx="20" cy="45" r="3.5" fill="var(--surface)" stroke="var(--btn-primary)" strokeWidth="1.25" />
-                                        <circle cx="296" cy="45" r="3.5" fill="var(--accent)" />
-                                        <circle cx="20" cy="90" r="3" fill="var(--surface)" stroke="var(--text-secondary)" strokeWidth="1" />
-                                        <circle cx="300" cy="90" r="3.5" fill="var(--surface)" stroke="var(--btn-primary)" strokeWidth="1.25" />
-                                        <circle cx="44" cy="135" r="3.5" fill="var(--accent)" />
-                                        <circle cx="300" cy="135" r="3" fill="var(--surface)" stroke="var(--btn-primary)" strokeWidth="1.25" />
-                                        <circle cx="160" cy="20" r="3" fill="var(--accent)" />
-                                        <circle cx="160" cy="162" r="3" fill="var(--surface)" stroke="var(--btn-primary)" strokeWidth="1.25" />
-                                    </svg>
-                                </div>
-
-                                {/* Editorial Telemetry Ledger */}
-                                <div className="rounded-[4px] border border-[var(--border)] bg-[var(--surface)] divide-y divide-[var(--border)]">
-                                    <div className="px-5 py-4 flex items-baseline justify-between gap-4">
-                                        <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
-                                            Kejuaraan &amp; Prestasi
-                                        </span>
-                                        <span className="font-serif text-2xl font-semibold text-[var(--text)]">
-                                            {stats.totalTropi}
-                                        </span>
-                                    </div>
-                                    <div className="px-5 py-4 flex items-baseline justify-between gap-4">
-                                        <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
-                                            Karya Inovasi Siswa
-                                        </span>
-                                        <span className="font-serif text-2xl font-semibold text-[var(--text)]">
-                                            {stats.totalProyek}
-                                        </span>
-                                    </div>
-                                    <div className="px-5 py-4 flex items-baseline justify-between gap-4">
-                                        <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
-                                            Anggota Aktif
-                                        </span>
-                                        <span className="font-serif text-2xl font-semibold text-[var(--accent)]">
-                                            {stats.totalAnggota}
-                                        </span>
-                                    </div>
-                                </div>
+                            <div className="pt-2 flex flex-wrap items-center gap-4">
+                                <Link
+                                    href="/pendaftaran"
+                                    className="editorial-btn-primary px-6 py-3.5 inline-flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.08em]"
+                                >
+                                    <UserPlus size={16} />
+                                    <span>Daftar Anggota</span>
+                                </Link>
+                                <Link
+                                    href="/kegiatan"
+                                    className="editorial-btn-secondary px-6 py-3.5 inline-flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.08em]"
+                                >
+                                    <Calendar size={16} className="text-[var(--btn-primary)]" />
+                                    <span>Jelajahi Kegiatan</span>
+                                </Link>
+                                <Link
+                                    href="/berita"
+                                    className="px-4 py-3 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)] hover:text-[var(--btn-primary)] transition-colors"
+                                >
+                                    <span>Lihat Berita</span>
+                                    <ArrowRight size={15} />
+                                </Link>
                             </div>
                         </div>
                     </div>
@@ -215,7 +102,7 @@ export default function Home({
                 {/* BERITA SOROTAN UTAMA */}
                 {featuredNews && (
                     <section className="w-full py-16 lg:py-20 bg-[var(--bg)] border-b border-[var(--border)]">
-                        <div className="max-w-[1280px] mx-auto px-4 sm:px-8 lg:px-12">
+                        <ScrollReveal className="max-w-[1280px] mx-auto px-4 sm:px-8 lg:px-12">
                             <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
                                 <div>
                                     <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)] mb-2">
@@ -240,6 +127,7 @@ export default function Home({
                                         <img
                                             src={featuredNews.gambar_utama}
                                             alt={featuredNews.judul}
+                                            loading="lazy"
                                             className="w-full h-full object-cover transition-transform duration-300 ease-out hover:scale-[1.02]"
                                         />
                                         <div className="absolute top-4 left-4 flex flex-wrap items-center gap-2">
@@ -316,13 +204,13 @@ export default function Home({
                                     </div>
                                 </div>
                             </article>
-                        </div>
+                        </ScrollReveal>
                     </section>
                 )}
 
                 {/* ARSIP WARTA & SIDEBAR */}
                 <section className="w-full py-16 lg:py-20 bg-[var(--surface)] border-b border-[var(--border)]">
-                    <div className="max-w-[1280px] mx-auto px-4 sm:px-8 lg:px-12">
+                    <ScrollReveal className="max-w-[1280px] mx-auto px-4 sm:px-8 lg:px-12">
                         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
                             <div className="lg:col-span-8 space-y-8">
                                 <div className="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-[var(--border)]">
@@ -368,12 +256,12 @@ export default function Home({
                                 <JoinCommunityCtaWidget />
                             </aside>
                         </div>
-                    </div>
+                    </ScrollReveal>
                 </section>
 
                 {/* PUSAT KEGIATAN & JADWAL KUMPUL RUTIN */}
                 <section className="w-full py-16 lg:py-20 bg-[var(--bg)] border-b border-[var(--border)]">
-                    <div className="max-w-[1280px] mx-auto px-4 sm:px-8 lg:px-12">
+                    <ScrollReveal className="max-w-[1280px] mx-auto px-4 sm:px-8 lg:px-12">
                         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12 pb-6 border-b border-[var(--border)]">
                             <div>
                                 <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)] mb-2">
@@ -474,12 +362,12 @@ export default function Home({
                                 </Link>
                             </div>
                         </div>
-                    </div>
+                    </ScrollReveal>
                 </section>
 
                 {/* SIARAN NOTIFIKASI & PENDAFTARAN */}
                 <section className="w-full py-16 lg:py-20 bg-[#1E3A8A] dark:bg-[#0E1733] text-white border-b border-[#1F2B52]">
-                    <div className="max-w-[1280px] mx-auto px-4 sm:px-8 lg:px-12">
+                    <ScrollReveal className="max-w-[1280px] mx-auto px-4 sm:px-8 lg:px-12">
                         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
                             <div className="lg:col-span-7 space-y-5">
                                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-[4px] border border-white/20 bg-[#0A1128]/50 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#39FF88]">
@@ -516,7 +404,7 @@ export default function Home({
                                 </p>
                             </div>
                         </div>
-                    </div>
+                    </ScrollReveal>
                 </section>
             </div>
         </PublicLayout>

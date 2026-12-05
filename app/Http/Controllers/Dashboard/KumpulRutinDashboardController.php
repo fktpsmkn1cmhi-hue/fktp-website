@@ -19,6 +19,8 @@ class KumpulRutinDashboardController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
+        $userRole = is_string($user->role) ? $user->role : $user->role->value;
+        $restrictToJoinDate = in_array($userRole, ['anggota', 'pengurus'], true);
         $showTrash = $request->boolean('trash');
 
         $query = Kegiatan::with(['kategori', 'mentor'])
@@ -30,17 +32,23 @@ class KumpulRutinDashboardController extends Controller
                     });
             });
 
-        // Jika data dari database sedikit, siapkan juga jadwal kegiatan mendatang lainnya
+        if ($restrictToJoinDate && $user->created_at) {
+            $query->where('created_at', '>=', $user->created_at);
+        }
+
         if ($showTrash) {
             $kumpulRutinList = $query->onlyTrashed()->latest('deleted_at')->get();
         } else {
             $kumpulRutinList = $query->latest('tanggal_mulai')->get();
         }
 
-        $trashCount = Kegiatan::onlyTrashed()->count();
+        $trashCount = Kegiatan::onlyTrashed()
+            ->when($restrictToJoinDate && $user->created_at, fn ($q) => $q->where('created_at', '>=', $user->created_at))
+            ->count();
 
         $semuaKegiatanMendatang = Kegiatan::with(['kategori', 'mentor'])
             ->where('tanggal_mulai', '>=', now()->toDateString())
+            ->when($restrictToJoinDate && $user->created_at, fn ($q) => $q->where('created_at', '>=', $user->created_at))
             ->orderBy('tanggal_mulai')
             ->take(6)
             ->get();
@@ -55,7 +63,6 @@ class KumpulRutinDashboardController extends Controller
         $kategoriList = KategoriKegiatan::all();
         $mentorList = User::where('role', 'mentor')->select('id', 'name')->get();
 
-        $userRole = is_string($user->role) ? $user->role : $user->role->value;
         $canCreate = in_array($userRole, ['admin', 'pengurus', 'mentor']);
 
         return Inertia::render('Dashboard/KumpulRutin/Index', [

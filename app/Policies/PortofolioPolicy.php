@@ -14,21 +14,21 @@ class PortofolioPolicy
 
     public function view(User $user, Portofolio $portofolio): bool
     {
-        return $user->isVerifiedByAdmin();
+        return $user->id === $portofolio->user_id || $user->isVerifiedByAdmin();
     }
 
     public function createFor(User $user, User $profileOwner): bool
     {
-        return $user->id === $profileOwner->id;
+        return $user->id === $profileOwner->id || $user->isAdmin();
     }
 
     public function update(User $user, Portofolio $portofolio): bool
     {
-        return $user->id === $portofolio->user_id;
+        return $user->id === $portofolio->user_id || $user->isAdmin();
     }
 
     public function delete(User $user, Portofolio $portofolio): bool
     {
-        return $user->id === $portofolio->user_id;
+        return $user->id === $portofolio->user_id || $user->isAdmin();
     }
 }

@@ -1,6 +1,9 @@
-import { useState, useEffect, KeyboardEvent } from 'react';
+import { useState, KeyboardEvent } from 'react';
 import { Head, Link } from '@inertiajs/react';
 import PublicLayout from '@/Layouts/PublicLayout';
+import ProfilPopupModal from '@/Components/ProfilPopupModal';
+import ScrollReveal from '@/Components/ScrollReveal';
+import InteractiveCircuitDivisi from '@/Components/InteractiveCircuitDivisi';
 import {
     ArrowRight,
     Award,
@@ -9,7 +12,6 @@ import {
     CheckCircle2,
     ChevronRight,
     Cpu,
-    FileText,
     GitBranch,
     GraduationCap,
     Home as HomeIcon,
@@ -17,7 +19,6 @@ import {
     UserCheck,
     UserPlus,
     Users,
-    X,
 } from '@/Components/Icons';
 
 interface AngkatanOption {
@@ -35,10 +36,13 @@ interface MemberProfileItem {
     avatar_url?: string | null;
     jabatan: string;
     divisi: string;
+    status_key?: 'anggota' | 'pengurus' | 'demisioner';
+    is_demisioner?: boolean;
+    can_view_detail?: boolean;
     kelas?: string;
     jurusan?: string;
     tanggal_lahir?: string | null;
-    tanggal_lahir_label?: string;
+    tanggal_lahir_label?: string | null;
     angkatan: string;
     angkatan_fktp?: number;
     angkatan_sekolah?: number;
@@ -133,36 +137,49 @@ export default function Tentang({
     const [selectedAngkatan, setSelectedAngkatan] = useState<string>(normalizedOptions[0].label);
     const [selectedDivisi, setSelectedDivisi] = useState<'pendidikan' | 'humas' | 'media'>('pendidikan');
     const [quickProfile, setQuickProfile] = useState<MemberProfileItem | null>(null);
+    const [hoveredOrgNode, setHoveredOrgNode] = useState<string | null>(null);
 
-    useEffect(() => {
-        if (!quickProfile) return;
-        const onKey = (e: KeyboardEvent | globalThis.KeyboardEvent) => {
-            if (e.key === 'Escape') setQuickProfile(null);
-        };
-        document.body.style.overflow = 'hidden';
-        window.addEventListener('keydown', onKey);
-        return () => {
-            document.body.style.overflow = '';
-            window.removeEventListener('keydown', onKey);
-        };
-    }, [quickProfile]);
+    const isAngkatanPertama = selectedAngkatan.includes('@51') || selectedAngkatan.startsWith('Angkatan 1 ');
 
-    // Filter data DB sesuai angkatan terpilih
-    const dbByAngkatan = anggotaDb.filter((m) => m.angkatan === selectedAngkatan);
-    const pengurusByAngkatan = pengurusDb.filter((m) => m.angkatan === selectedAngkatan);
+    const selectedAngkatanObj = normalizedOptions.find((a) => a.label === selectedAngkatan);
+    const matchesSelectedAngkatan = (m: MemberProfileItem) => {
+        if (m.angkatan === selectedAngkatan) return true;
+        if (
+            selectedAngkatanObj?.angkatan_fktp &&
+            m.angkatan_fktp &&
+            Number(m.angkatan_fktp) === Number(selectedAngkatanObj.angkatan_fktp)
+        ) {
+            return true;
+        }
+        if (
+            selectedAngkatanObj?.angkatan_sekolah &&
+            m.angkatan_sekolah &&
+            Number(m.angkatan_sekolah) === Number(selectedAngkatanObj.angkatan_sekolah)
+        ) {
+            return true;
+        }
+        return false;
+    };
 
-    const findByJabatan = (keyword: string, defaultJabatan: string, defaultDivisi = 'Inti'): MemberProfileItem => {
-        const match = pengurusByAngkatan.find((p) =>
-            p.jabatan.toLowerCase().includes(keyword.toLowerCase())
-        );
+    // Filter data DB sesuai angkatan terpilih (cocokkan label atau angkatan_sekolah agar semua pengurus & anggota muncul)
+    const dbByAngkatan = anggotaDb.filter(matchesSelectedAngkatan);
+    const pengurusByAngkatan = pengurusDb.filter(matchesSelectedAngkatan);
+
+    const findByJabatan = (
+        predicate: (jab: string) => boolean,
+        defaultJabatan: string,
+        defaultDivisi = 'Inti'
+    ): MemberProfileItem => {
+        const match = pengurusByAngkatan.find((p) => predicate(p.jabatan.toLowerCase()));
         return (
             match || {
                 name: 'Belum diisi',
                 jabatan: defaultJabatan,
                 divisi: defaultDivisi,
+                status_key: 'pengurus',
                 kelas: '-',
                 jurusan: '-',
-                tanggal_lahir_label: '-',
+                tanggal_lahir_label: null,
                 angkatan: selectedAngkatan,
                 keahlian: '',
                 keahlian_list: [],
@@ -170,22 +187,33 @@ export default function Tentang({
         );
     };
 
-    const pembina = findByJabatan('pembina', 'Pembina Utama', 'Dewan Pembina');
-    const ketua = findByJabatan('ketua', 'Ketua Umum', 'Inti');
-    const wakilKetua = findByJabatan('wakil', 'Wakil Ketua Umum', 'Inti');
-    const sekretaris = findByJabatan('sekretaris', 'Sekretaris Umum', 'Inti');
-    const bendahara = findByJabatan('bendahara', 'Bendahara Umum', 'Inti');
+    const pembina = findByJabatan((j) => j.includes('pembina'), 'Pembina Utama', 'Dewan Pembina');
+    const ketua = findByJabatan((j) => j.includes('ketua') && !j.includes('wakil'), 'Ketua Umum', 'Inti');
+    const wakilKetua = findByJabatan((j) => j.includes('wakil'), 'Wakil Ketua Umum', 'Inti');
+    const sekretaris = findByJabatan((j) => j.includes('sekretaris'), 'Sekretaris Umum', 'Inti');
+    const bendahara = findByJabatan((j) => j.includes('bendahara'), 'Bendahara Umum', 'Inti');
+    const koang = isAngkatanPertama
+        ? findByJabatan(
+              (j) => j.includes('koang') || j.includes('koordinator angkatan'),
+              'Koordinator Angkatan (Koang)',
+              'Inti',
+          )
+        : null;
+    const intiSejajar = koang ? [wakilKetua, sekretaris, bendahara, koang] : [wakilKetua, sekretaris, bendahara];
 
     const buildDivisionMembers = (divKey: string): MemberProfileItem[] => {
-        return dbByAngkatan.filter((m) => m.divisi.toLowerCase() === divKey.toLowerCase());
+        const key = divKey.toLowerCase();
+        return dbByAngkatan.filter((m) => {
+            const d = (m.divisi || '').trim().toLowerCase();
+            return d === key || d.includes(key);
+        });
     };
 
     const findDivisionKoor = (divKey: string, defaultJabatan: string): MemberProfileItem => {
         const members = buildDivisionMembers(divKey);
         const koor = members.find((m) => m.jabatan.toLowerCase().includes('koor') || m.jabatan.toLowerCase().includes('ketua'));
         return (
-            koor ||
-            members[0] || {
+            koor || {
                 name: 'Belum diisi',
                 jabatan: defaultJabatan,
                 divisi: divKey,
@@ -329,7 +357,21 @@ export default function Tentang({
             {/* APA ITU FKTP */}
             <section className="py-16 lg:py-20 bg-[var(--bg)] border-b border-[var(--border)]">
                 <div className="max-w-[1280px] mx-auto px-4 sm:px-8 lg:px-12">
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+                        <div className="lg:col-span-5 bg-[var(--surface)] border border-[var(--border)] rounded-[4px] overflow-hidden shadow-xs">
+                            <div className="aspect-[4/3] w-full bg-[var(--surface-alt)] overflow-hidden">
+                                <img
+                                    src="/images/tentang-fktp.jpg"
+                                    alt="Diskusi dan pembelajaran anggota FKTP SMKN 1 Cimahi"
+                                    loading="lazy"
+                                    className="w-full h-full object-cover transition-transform duration-300 hover:scale-[1.02]"
+                                />
+                            </div>
+                            <div className="px-4 py-3 border-t border-[var(--border)] text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
+                                Kegiatan Diskusi &amp; Pembelajaran FKTP SMKN 1 Cimahi
+                            </div>
+                        </div>
+
                         <div className="lg:col-span-7 space-y-6">
                             <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)]">
                                 Profil Organisasi
@@ -343,29 +385,6 @@ export default function Tentang({
                             <p className="text-[17px] text-[var(--text-secondary)] leading-[1.7]">
                                 Melalui berbagai program kerja, workshop teknologi, dan kegiatan kolaboratif, FKTP hadir sebagai wadah bagi para pelajar di SMKN 1 Cimahi.
                             </p>
-                        </div>
-
-                        <div className="lg:col-span-5 bg-[var(--surface)] border border-[var(--border)] rounded-[4px] p-8">
-                            <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)] mb-4">
-                                Ekstrakurikuler SMKN 1 Cimahi
-                            </div>
-                            <svg
-                                viewBox="0 0 280 180"
-                                fill="none"
-                                xmlns="http://www.w3.org/2000/svg"
-                                className="w-full h-auto"
-                                aria-hidden="true"
-                            >
-                                <rect x="16" y="16" width="248" height="148" rx="2" stroke="var(--border)" strokeWidth="1" />
-                                <circle cx="140" cy="90" r="46" stroke="var(--btn-primary)" strokeWidth="1" strokeDasharray="4 4" />
-                                <circle cx="140" cy="90" r="24" stroke="var(--text-secondary)" strokeWidth="1" />
-                                <path d="M16 90H94M186 90H264M140 16V44M140 136V164" stroke="var(--border)" strokeWidth="1" />
-                                <circle cx="140" cy="90" r="4" fill="var(--accent)" />
-                                <circle cx="140" cy="44" r="3" fill="var(--btn-primary)" />
-                                <circle cx="140" cy="136" r="3" fill="var(--btn-primary)" />
-                                <circle cx="94" cy="90" r="3" fill="var(--btn-primary)" />
-                                <circle cx="186" cy="90" r="3" fill="var(--btn-primary)" />
-                            </svg>
                         </div>
                     </div>
                 </div>
@@ -472,8 +491,13 @@ export default function Tentang({
                         </div>
                     </div>
 
+                    {/* PETA SIRKUIT DIVISI INTERAKTIF */}
+                    <div className="mb-14">
+                        <InteractiveCircuitDivisi onSelectDivisi={(div) => setSelectedDivisi(div)} />
+                    </div>
+
                     {/* BAGAN HIERARKI BERGARIS TIPIS (INTI) */}
-                    <div className="mb-16">
+                    <ScrollReveal key={selectedAngkatan} className="mb-16">
                         <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)] mb-8 text-center">
                             Dewan Pembina &amp; Pengurus Inti
                         </div>
@@ -483,7 +507,11 @@ export default function Tentang({
                             <button
                                 type="button"
                                 onClick={() => setQuickProfile(pembina)}
-                                className="w-full max-w-sm bg-[#0A1128] dark:bg-[#0E1733] text-white border border-[#1F2B52] hover:border-[#39FF88] rounded-[4px] p-5 text-left flex items-center gap-4 transition-colors"
+                                onMouseEnter={() => setHoveredOrgNode('pembina')}
+                                onMouseLeave={() => setHoveredOrgNode(null)}
+                                onFocus={() => setHoveredOrgNode('pembina')}
+                                onBlur={() => setHoveredOrgNode(null)}
+                                className="w-full max-w-sm bg-[#0A1128] dark:bg-[#0E1733] text-white border border-[#1F2B52] hover:border-[#39FF88] hover:-translate-y-0.5 rounded-[4px] p-5 text-left flex items-center gap-4 transition-all duration-300"
                             >
                                 <AvatarBox name={pembina.name} avatarUrl={pembina.avatar_url} size="md" onDark />
                                 <div className="min-w-0">
@@ -500,13 +528,24 @@ export default function Tentang({
                                 </div>
                             </button>
 
-                            <div className="w-px h-8 bg-[var(--border)]" aria-hidden="true" />
+                            <div
+                                className={`w-px h-8 transition-colors duration-300 ${
+                                    hoveredOrgNode === 'pembina' || hoveredOrgNode === 'ketua'
+                                        ? 'bg-[var(--accent)]'
+                                        : 'bg-[var(--border)]'
+                                }`}
+                                aria-hidden="true"
+                            />
 
                             {/* Ketua Umum */}
                             <button
                                 type="button"
                                 onClick={() => setQuickProfile(ketua)}
-                                className="w-full max-w-sm bg-[var(--surface)] border border-[var(--btn-primary)] rounded-[4px] p-5 text-left flex items-center gap-4 hover:bg-[var(--surface-alt)] transition-colors"
+                                onMouseEnter={() => setHoveredOrgNode('ketua')}
+                                onMouseLeave={() => setHoveredOrgNode(null)}
+                                onFocus={() => setHoveredOrgNode('ketua')}
+                                onBlur={() => setHoveredOrgNode(null)}
+                                className="w-full max-w-sm bg-[var(--surface)] border border-[var(--btn-primary)] rounded-[4px] p-5 text-left flex items-center gap-4 hover:bg-[var(--surface-alt)] hover:-translate-y-0.5 transition-all duration-300"
                             >
                                 <AvatarBox name={ketua.name} avatarUrl={ketua.avatar_url} size="md" />
                                 <div className="min-w-0">
@@ -522,37 +561,68 @@ export default function Tentang({
                                 </div>
                             </button>
 
-                            <div className="w-px h-8 bg-[var(--border)]" aria-hidden="true" />
-                            <div className="hidden md:block w-2/3 h-px bg-[var(--border)]" aria-hidden="true" />
+                            <div
+                                className={`w-px h-8 transition-colors duration-300 ${
+                                    hoveredOrgNode && hoveredOrgNode !== 'pembina'
+                                        ? 'bg-[var(--btn-primary)]'
+                                        : 'bg-[var(--border)]'
+                                }`}
+                                aria-hidden="true"
+                            />
+                            <div
+                                className={`hidden ${koang ? 'lg:block w-3/4' : 'md:block w-2/3'} h-px transition-colors duration-300 ${
+                                    hoveredOrgNode && hoveredOrgNode !== 'pembina'
+                                        ? 'bg-[var(--btn-primary)]'
+                                        : 'bg-[var(--border)]'
+                                }`}
+                                aria-hidden="true"
+                            />
 
-                            {/* Wakil Ketua, Sekretaris, Bendahara */}
-                            <div className="w-full grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6 mt-4 md:mt-0">
-                                {[wakilKetua, sekretaris, bendahara].map((inti) => (
-                                    <div key={inti.jabatan} className="flex flex-col items-center">
-                                        <div className="hidden md:block w-px h-6 bg-[var(--border)]" aria-hidden="true" />
-                                        <button
-                                            type="button"
-                                            onClick={() => setQuickProfile(inti)}
-                                            className="w-full bg-[var(--surface)] border border-[var(--border)] rounded-[4px] p-5 text-left flex items-center gap-3.5 hover:border-[var(--btn-primary)] transition-colors"
-                                        >
-                                            <AvatarBox name={inti.name} avatarUrl={inti.avatar_url} size="md" />
-                                            <div className="min-w-0">
-                                                <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--btn-primary)] mb-0.5">
-                                                    {inti.jabatan}
+                            {/* Wakil Ketua, Sekretaris, Bendahara (+ Koordinator Angkatan khusus Angkatan 1) */}
+                            <div
+                                className={`w-full grid grid-cols-1 ${
+                                    koang ? 'md:grid-cols-2 lg:grid-cols-4' : 'md:grid-cols-3'
+                                } gap-4 md:gap-5 mt-4 ${koang ? 'lg:mt-0' : 'md:mt-0'}`}
+                            >
+                                {intiSejajar.map((inti, idx) => {
+                                    const nodeKey = `inti-${idx}`;
+                                    const isHighlighted = hoveredOrgNode === nodeKey || hoveredOrgNode === 'ketua';
+                                    return (
+                                        <div key={inti.jabatan} className="flex flex-col items-center">
+                                            <div
+                                                className={`hidden ${koang ? 'lg:block' : 'md:block'} w-px h-6 transition-colors duration-300 ${
+                                                    isHighlighted ? 'bg-[var(--btn-primary)]' : 'bg-[var(--border)]'
+                                                }`}
+                                                aria-hidden="true"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => setQuickProfile(inti)}
+                                                onMouseEnter={() => setHoveredOrgNode(nodeKey)}
+                                                onMouseLeave={() => setHoveredOrgNode(null)}
+                                                onFocus={() => setHoveredOrgNode(nodeKey)}
+                                                onBlur={() => setHoveredOrgNode(null)}
+                                                className="w-full h-full bg-[var(--surface)] border border-[var(--border)] rounded-[4px] p-5 text-left flex items-center gap-3.5 hover:border-[var(--btn-primary)] hover:-translate-y-0.5 transition-all duration-300"
+                                            >
+                                                <AvatarBox name={inti.name} avatarUrl={inti.avatar_url} size="md" />
+                                                <div className="min-w-0">
+                                                    <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--btn-primary)] mb-0.5 leading-snug">
+                                                        {inti.jabatan}
+                                                    </div>
+                                                    <h4 className="font-serif text-xl font-semibold text-[var(--text)] truncate">
+                                                        {inti.name}
+                                                    </h4>
+                                                    <p className="text-xs text-[var(--text-secondary)]">
+                                                        {inti.kelas}
+                                                    </p>
                                                 </div>
-                                                <h4 className="font-serif text-xl font-semibold text-[var(--text)] truncate">
-                                                    {inti.name}
-                                                </h4>
-                                                <p className="text-xs text-[var(--text-secondary)]">
-                                                    {inti.kelas}
-                                                </p>
-                                            </div>
-                                        </button>
-                                    </div>
-                                ))}
+                                            </button>
+                                        </div>
+                                    );
+                                })}
                             </div>
                         </div>
-                    </div>
+                    </ScrollReveal>
 
                     {/* DIVISI: BARIS HORIZONTAL MELEBAR SAAT DIPILIH */}
                     <div className="pt-8 border-t border-[var(--border)]">
@@ -618,7 +688,7 @@ export default function Tentang({
 
                                             {!isSelected && (
                                                 <div className="pt-4 mt-4 border-t border-[var(--border)] w-full flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--btn-primary)]">
-                                                    <span>{div.anggota.length + 1} Personel</span>
+                                                    <span>{div.anggota.length} Personel</span>
                                                     <ArrowRight size={14} />
                                                 </div>
                                             )}
@@ -777,164 +847,23 @@ export default function Tentang({
             </section>
 
             {/* PANEL PROFIL SINGKAT (Wikipedia Infobox Style: Foto di Tengah Atas Sendirian) */}
-            {quickProfile && (
-                <div
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label={`Profil singkat ${quickProfile.name}`}
-                    className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-[#0A1128]/70"
-                    onClick={(e) => {
-                        if (e.target === e.currentTarget) setQuickProfile(null);
-                    }}
-                >
-                    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[4px] w-full max-w-md max-h-[88vh] flex flex-col overflow-hidden shadow-xl">
-                        {/* Top Title Bar */}
-                        <div className="px-5 py-3.5 border-b border-[var(--border)] bg-[var(--surface-alt)] flex items-center justify-between gap-3 shrink-0">
-                            <h3 className="font-serif text-xl font-semibold text-[var(--text)] truncate mx-auto pl-6">
-                                {quickProfile.name || '-'}
-                            </h3>
-                            <button
-                                type="button"
-                                onClick={() => setQuickProfile(null)}
-                                aria-label="Tutup profil singkat"
-                                className="w-8 h-8 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text)] flex items-center justify-center shrink-0"
-                            >
-                                <X size={16} />
-                            </button>
-                        </div>
-
-                        {/* Scrollable Body */}
-                        <div className="p-5 sm:p-6 space-y-5 overflow-y-auto">
-                            {/* Foto di Tengah Atas Sendirian */}
-                            <div className="flex flex-col items-center text-center gap-3 pb-4 border-b border-[var(--border)]">
-                                <AvatarBox name={quickProfile.name} avatarUrl={quickProfile.avatar_url} size="portrait" />
-                                <div className="space-y-1">
-                                    <div className="text-sm font-semibold text-[var(--text)]">
-                                        {quickProfile.name || '-'}
-                                    </div>
-                                    <div className="px-3 py-1 rounded-[4px] bg-[var(--surface-alt)] border border-[var(--border)] text-xs font-semibold text-[var(--btn-primary)] inline-block">
-                                        {quickProfile.jabatan || '-'}
-                                    </div>
-                                    <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)]">
-                                        {quickProfile.divisi || '-'} • {quickProfile.angkatan || '-'}
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div>
-                                <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)] mb-2.5 text-center">
-                                    Bio Singkat
-                                </div>
-                                <dl className="divide-y divide-[var(--border)] border border-[var(--border)] rounded-[4px] bg-[var(--bg)] text-sm">
-                                    <div className="px-3.5 py-2.5 grid grid-cols-12 gap-2">
-                                        <dt className="col-span-5 text-xs font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]">
-                                            Nama Lengkap
-                                        </dt>
-                                        <dd className="col-span-7 text-[var(--text)] font-medium">
-                                            {quickProfile.name || '-'}
-                                        </dd>
-                                    </div>
-                                    <div className="px-3.5 py-2.5 grid grid-cols-12 gap-2">
-                                        <dt className="col-span-5 text-xs font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]">
-                                            Kelas
-                                        </dt>
-                                        <dd className="col-span-7 text-[var(--text)]">
-                                            {quickProfile.kelas || '-'}
-                                        </dd>
-                                    </div>
-                                    <div className="px-3.5 py-2.5 grid grid-cols-12 gap-2">
-                                        <dt className="col-span-5 text-xs font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]">
-                                            Jurusan
-                                        </dt>
-                                        <dd className="col-span-7 text-[var(--text)]">
-                                            {quickProfile.jurusan || '-'}
-                                        </dd>
-                                    </div>
-                                    <div className="px-3.5 py-2.5 grid grid-cols-12 gap-2">
-                                        <dt className="col-span-5 text-xs font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]">
-                                            Jabatan
-                                        </dt>
-                                        <dd className="col-span-7 text-[var(--text)]">
-                                            {quickProfile.jabatan || '-'}
-                                        </dd>
-                                    </div>
-                                    <div className="px-3.5 py-2.5 grid grid-cols-12 gap-2">
-                                        <dt className="col-span-5 text-xs font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]">
-                                            Tanggal Lahir
-                                        </dt>
-                                        <dd className="col-span-7 text-[var(--text)]">
-                                            {quickProfile.tanggal_lahir_label || '-'}
-                                        </dd>
-                                    </div>
-                                    <div className="px-3.5 py-2.5 grid grid-cols-12 gap-2">
-                                        <dt className="col-span-5 text-xs font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]">
-                                            Tahun Kelulusan
-                                        </dt>
-                                        <dd className="col-span-7 text-[var(--text)]">
-                                            {quickProfile.tahun_kelulusan ? String(quickProfile.tahun_kelulusan) : '-'}
-                                        </dd>
-                                    </div>
-                                </dl>
-                            </div>
-
-                            <div>
-                                <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)] mb-2">
-                                    Keahlian Utama
-                                </div>
-                                {(() => {
-                                    const skills = (quickProfile.keahlian_list && quickProfile.keahlian_list.length > 0
-                                        ? quickProfile.keahlian_list
-                                        : (quickProfile.keahlian || '')
-                                              .split(',')
-                                              .map((s) => s.trim())
-                                              .filter(Boolean)
-                                    );
-                                    if (skills.length === 0) {
-                                        return <p className="text-sm text-[var(--text-secondary)]">-</p>;
-                                    }
-                                    return (
-                                        <div className="flex flex-wrap gap-2">
-                                            {skills.map((skill, idx) => (
-                                                <span
-                                                    key={idx}
-                                                    className="px-2.5 py-1 rounded-[4px] border border-[var(--border)] bg-[var(--bg)] text-xs font-medium text-[var(--text)]"
-                                                >
-                                                    {skill}
-                                                </span>
-                                            ))}
-                                        </div>
-                                    );
-                                })()}
-                            </div>
-
-                            <div className="pt-4 border-t border-[var(--border)] flex flex-col sm:flex-row gap-3">
-                                {quickProfile.id ? (
-                                    <>
-                                        <Link
-                                            href={route('profil.show', quickProfile.id)}
-                                            className="editorial-btn-primary flex-1 py-2.5 px-4 text-xs font-semibold uppercase tracking-[0.08em] inline-flex items-center justify-center gap-2"
-                                        >
-                                            <span>Lihat Lebih Lanjut</span>
-                                            <ArrowRight size={14} />
-                                        </Link>
-                                        <Link
-                                            href={route('profil.portofolio', quickProfile.id)}
-                                            className="editorial-btn-secondary flex-1 py-2.5 px-4 text-xs font-semibold uppercase tracking-[0.08em] inline-flex items-center justify-center gap-2"
-                                        >
-                                            <FileText size={14} />
-                                            <span>Lihat Portofolio</span>
-                                        </Link>
-                                    </>
-                                ) : (
-                                    <p className="text-xs text-[var(--text-secondary)]">
-                                        Profil lengkap dan portofolio tersedia setelah akun terdaftar di sistem.
-                                    </p>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
+            <ProfilPopupModal
+                member={
+                    quickProfile
+                        ? {
+                              ...quickProfile,
+                              keahlian_list:
+                                  quickProfile.keahlian_list && quickProfile.keahlian_list.length > 0
+                                      ? quickProfile.keahlian_list
+                                      : (quickProfile.keahlian || '')
+                                            .split(',')
+                                            .map((s) => s.trim())
+                                            .filter(Boolean),
+                          }
+                        : null
+                }
+                onClose={() => setQuickProfile(null)}
+            />
         </PublicLayout>
     );
 }

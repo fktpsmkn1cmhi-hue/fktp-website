@@ -79,6 +79,9 @@ class HomeController extends Controller
                 'totalTropi' => "{$totalTrofiCount} Trofi",
                 'totalProyek' => "{$totalProyekCount} Karya",
                 'totalAnggota' => "{$totalAnggotaCount} Siswa",
+                'totalTrofiCount' => $totalTrofiCount,
+                'totalProyekCount' => $totalProyekCount,
+                'totalAnggotaCount' => $totalAnggotaCount,
             ],
         ]);
     }

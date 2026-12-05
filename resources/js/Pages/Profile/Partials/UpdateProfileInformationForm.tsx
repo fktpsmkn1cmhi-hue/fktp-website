@@ -4,7 +4,7 @@ import PrimaryButton from '@/Components/PrimaryButton';
 import TextInput from '@/Components/TextInput';
 import { Transition } from '@headlessui/react';
 import { Link, useForm, usePage } from '@inertiajs/react';
-import { FormEventHandler } from 'react';
+import { ChangeEvent, FormEventHandler, useState } from 'react';
 
 export default function UpdateProfileInformation({
     mustVerifyEmail,
@@ -16,34 +16,98 @@ export default function UpdateProfileInformation({
     className?: string;
 }) {
     const user = usePage().props.auth.user;
+    const [photoPreview, setPhotoPreview] = useState<string | null>(user?.avatar_url || null);
 
-    const { data, setData, patch, errors, processing, recentlySuccessful } =
-        useForm({
-            name: user?.name || '',
-            email: user?.email || '',
-        });
+    const { data, setData, post, errors, processing, recentlySuccessful } = useForm<{
+        _method: string;
+        name: string;
+        email: string;
+        foto: File | null;
+        hapus_foto: boolean;
+    }>({
+        _method: 'patch',
+        name: user?.name || '',
+        email: user?.email || '',
+        foto: null,
+        hapus_foto: false,
+    });
+
+    const handlePhotoChange = (e: ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0] ?? null;
+        setData((prev) => ({ ...prev, foto: file, hapus_foto: false }));
+        if (file) {
+            setPhotoPreview(URL.createObjectURL(file));
+        }
+    };
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
 
-        patch(route('profile.update'));
+        post(route('profile.update'), {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                setData((prev) => ({ ...prev, foto: null, hapus_foto: false }));
+            },
+        });
     };
 
     return (
         <section className={className}>
             <header>
                 <h2 className="text-lg font-medium text-gray-900">
-                    Profile Information
+                    Informasi Profil &amp; Foto
                 </h2>
 
                 <p className="mt-1 text-sm text-gray-600">
-                    Update your account's profile information and email address.
+                    Perbarui foto profil, nama akun, dan alamat email Anda.
                 </p>
             </header>
 
             <form onSubmit={submit} className="mt-6 space-y-6">
                 <div>
-                    <InputLabel htmlFor="name" value="Name" />
+                    <InputLabel htmlFor="foto" value="Foto Profil (JPG/PNG/WEBP, maks 5 MB)" />
+                    <div className="mt-2 flex items-center gap-4">
+                        <div className="w-20 h-20 rounded-lg overflow-hidden border border-gray-300 bg-gray-100 flex items-center justify-center shrink-0">
+                            {photoPreview ? (
+                                <img
+                                    src={photoPreview}
+                                    alt={data.name || 'Foto profil'}
+                                    className="w-full h-full object-cover object-top"
+                                />
+                            ) : (
+                                <span className="text-xs font-semibold text-gray-500">
+                                    {(data.name || 'U').slice(0, 2).toUpperCase()}
+                                </span>
+                            )}
+                        </div>
+                        <div className="flex-1 space-y-2">
+                            <input
+                                id="foto"
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp"
+                                onChange={handlePhotoChange}
+                                className="block w-full text-xs text-gray-600 file:mr-3 file:py-2 file:px-3 file:rounded-md file:border file:border-gray-300 file:bg-white file:text-gray-700 hover:file:bg-gray-50"
+                            />
+                            {photoPreview && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setData((prev) => ({ ...prev, foto: null, hapus_foto: true }));
+                                        setPhotoPreview(null);
+                                    }}
+                                    className="text-xs font-semibold text-red-600 hover:underline"
+                                >
+                                    Hapus Foto
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                    <InputError className="mt-2" message={errors.foto} />
+                </div>
+
+                <div>
+                    <InputLabel htmlFor="name" value="Nama Lengkap" />
 
                     <TextInput
                         id="name"
@@ -77,28 +141,27 @@ export default function UpdateProfileInformation({
                 {mustVerifyEmail && user?.email_verified_at === null && (
                     <div>
                         <p className="mt-2 text-sm text-gray-800">
-                            Your email address is unverified.
+                            Email Anda belum terverifikasi.
                             <Link
                                 href={route('verification.send')}
                                 method="post"
                                 as="button"
                                 className="rounded-md text-sm text-gray-600 underline hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
                             >
-                                Click here to re-send the verification email.
+                                Kirim ulang email verifikasi.
                             </Link>
                         </p>
 
                         {status === 'verification-link-sent' && (
                             <div className="mt-2 text-sm font-medium text-green-600">
-                                A new verification link has been sent to your
-                                email address.
+                                Tautan verifikasi baru telah dikirim ke email Anda.
                             </div>
                         )}
                     </div>
                 )}
 
                 <div className="flex items-center gap-4">
-                    <PrimaryButton disabled={processing}>Save</PrimaryButton>
+                    <PrimaryButton disabled={processing}>Simpan</PrimaryButton>
 
                     <Transition
                         show={recentlySuccessful}
@@ -108,7 +171,7 @@ export default function UpdateProfileInformation({
                         leaveTo="opacity-0"
                     >
                         <p className="text-sm text-gray-600">
-                            Saved.
+                            Tersimpan.
                         </p>
                     </Transition>
                 </div>

@@ -43,6 +43,8 @@ interface VerificationUserItem {
     role: string;
     is_verified: boolean;
     verified_at: string | null;
+    requested_at?: string | null;
+    verification_reason?: string | null;
     divisi: string;
     angkatan: string;
 }
@@ -76,6 +78,17 @@ interface Props {
     aktivitasTerbaru: AktivitasItem[];
     calonAnggotaPending: CalonAnggota[];
     usersForVerification?: VerificationUserItem[];
+    changeRequests?: {
+        id: number;
+        user_id: number;
+        user_name: string;
+        target_type: string;
+        action: string;
+        target_id: number | null;
+        payload?: Record<string, unknown> | null;
+        reason?: string | null;
+        created_at?: string;
+    }[];
 }
 
 export default function AdminDashboard({
@@ -84,10 +97,12 @@ export default function AdminDashboard({
     aktivitasTerbaru = [],
     calonAnggotaPending = [],
     usersForVerification = [],
+    changeRequests = [],
 }: Props) {
     const [searchQuery, setSearchQuery] = useState('');
     const [processingId, setProcessingId] = useState<number | null>(null);
     const [verifyingId, setVerifyingId] = useState<number | null>(null);
+    const [changeReqId, setChangeReqId] = useState<number | null>(null);
     const [verifyFilter, setVerifyFilter] = useState<'all' | 'pending' | 'verified'>('all');
     const [activityPage, setActivityPage] = useState(1);
     const [showAllActivities, setShowAllActivities] = useState(false);
@@ -404,6 +419,12 @@ export default function AdminDashboard({
                                             {u.email || 'Tanpa email'} • {u.divisi} • Angkatan {u.angkatan}
                                             {u.verified_at ? ` • Diverifikasi ${u.verified_at}` : ''}
                                         </p>
+                                        {u.verification_reason && (
+                                            <p className="text-xs text-[var(--text)] mt-1.5 px-2.5 py-1.5 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] leading-relaxed">
+                                                <span className="font-semibold text-[var(--accent)]">Alasan: </span>
+                                                {u.verification_reason}
+                                            </p>
+                                        )}
                                     </div>
                                     <div className="shrink-0">
                                         <button
@@ -428,6 +449,77 @@ export default function AdminDashboard({
                         </div>
                     )}
                 </div>
+
+                {/* Pengajuan Izin Perubahan Profil / Keahlian / Portofolio */}
+                {changeRequests.length > 0 && (
+                    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[4px] p-6 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[var(--border)]">
+                            <div>
+                                <h3 className="font-serif text-2xl font-semibold text-[var(--text)]">
+                                    Persetujuan Perubahan Profil &amp; Portofolio
+                                </h3>
+                                <p className="text-xs text-[var(--text-secondary)]">
+                                    Anggota &amp; pengurus mengajukan izin sebelum mengubah/menghapus profil, keahlian, atau portofolio.
+                                </p>
+                            </div>
+                            <span className="font-mono text-[10px] uppercase tracking-[0.1em] px-2.5 py-1 rounded-[4px] bg-amber-500/15 text-amber-600 dark:text-amber-400 font-semibold">
+                                {changeRequests.length} Menunggu Izin
+                            </span>
+                        </div>
+                        <div className="divide-y divide-[var(--border)]">
+                            {changeRequests.map((req) => (
+                                <div key={req.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div className="space-y-1">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <span className="font-semibold text-sm text-[var(--text)]">{req.user_name}</span>
+                                            <span className="px-2 py-0.5 rounded-[4px] text-[10px] font-semibold uppercase tracking-[0.06em] bg-[var(--surface-alt)] border border-[var(--border)] text-[var(--btn-primary)]">
+                                                {req.action === 'delete' ? 'Hapus' : 'Ubah'} {req.target_type}
+                                            </span>
+                                            {req.created_at && (
+                                                <span className="text-[11px] text-[var(--text-secondary)]">{req.created_at}</span>
+                                            )}
+                                        </div>
+                                        {req.reason && (
+                                            <p className="text-xs text-[var(--text-secondary)]">Alasan: {req.reason}</p>
+                                        )}
+                                    </div>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                        <button
+                                            type="button"
+                                            disabled={changeReqId === req.id}
+                                            onClick={() => {
+                                                setChangeReqId(req.id);
+                                                router.post(
+                                                    route('admin.change-requests.approve', req.id),
+                                                    {},
+                                                    { preserveScroll: true, onFinish: () => setChangeReqId(null) }
+                                                );
+                                            }}
+                                            className="px-3.5 py-1.5 rounded-[4px] bg-[#047857] hover:bg-[#065f46] text-white text-xs font-semibold disabled:opacity-50"
+                                        >
+                                            Setujui
+                                        </button>
+                                        <button
+                                            type="button"
+                                            disabled={changeReqId === req.id}
+                                            onClick={() => {
+                                                setChangeReqId(req.id);
+                                                router.post(
+                                                    route('admin.change-requests.reject', req.id),
+                                                    {},
+                                                    { preserveScroll: true, onFinish: () => setChangeReqId(null) }
+                                                );
+                                            }}
+                                            className="px-3.5 py-1.5 rounded-[4px] border border-red-600/40 bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300 text-xs font-semibold hover:bg-red-100 disabled:opacity-50"
+                                        >
+                                            Tolak
+                                        </button>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
 
                 {/* Middle Section: Activity Table (8 cols) + Chart (4 cols) */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6" data-purpose="middle-section">

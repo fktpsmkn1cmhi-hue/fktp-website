@@ -1,7 +1,8 @@
-import React, { useState, FormEvent } from 'react';
+import React, { useState, useEffect, FormEvent } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import PublicLayout from '@/Layouts/PublicLayout';
 import ActivityCard from '@/Components/ActivityCard';
+import SaturdayCalendarWidget from '@/Components/SaturdayCalendarWidget';
 import UpcomingAgendaWidget from '@/Components/Sidebar/UpcomingAgendaWidget';
 import PopularTopicsWidget from '@/Components/Sidebar/PopularTopicsWidget';
 import StatsHighlightWidget from '@/Components/Sidebar/StatsHighlightWidget';
@@ -20,6 +21,20 @@ interface Props {
 
 export default function Index({ kegiatanList, activeMenu, pageTitle, pageDesc, filters }: Props) {
     const [searchQuery, setSearchQuery] = useState(filters?.search || '');
+
+    useEffect(() => {
+        const trimmed = searchQuery.trim();
+        const current = (filters?.search || '').trim();
+        if (trimmed === current) return;
+        const timer = window.setTimeout(() => {
+            router.get(
+                route(`kegiatan.${activeMenu === 'semua' ? 'index' : activeMenu}`),
+                trimmed ? { search: trimmed } : {},
+                { preserveState: true, preserveScroll: true, replace: true },
+            );
+        }, 300);
+        return () => window.clearTimeout(timer);
+    }, [searchQuery, activeMenu]);
 
     const handleSearch = (e: FormEvent) => {
         e.preventDefault();
@@ -133,6 +148,10 @@ export default function Index({ kegiatanList, activeMenu, pageTitle, pageDesc, f
                                     )}
                                 </form>
                             </div>
+
+                            {(activeMenu === 'kumpul-rutin' || activeMenu === 'semua') && (
+                                <SaturdayCalendarWidget />
+                            )}
 
                             {kegiatanList.data.length > 0 ? (
                                 <div className="space-y-10">

@@ -1,9 +1,10 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import PublicLayout from '@/Layouts/PublicLayout';
 import { PageProps } from '@/types';
-import { FormEventHandler, useState } from 'react';
+import { FormEventHandler, useEffect, useMemo, useState } from 'react';
 import {
     AlertCircle,
+    ArrowLeft,
     ArrowRight,
     ArrowUpRight,
     CheckCircle2,
@@ -22,44 +23,132 @@ interface JurusanOption {
     label: string;
 }
 
-export default function Index({ jurusanOptions = [] }: { jurusanOptions?: JurusanOption[] }) {
+interface AngkatanOption {
+    id: number;
+    angkatan_fktp: number;
+    angkatan_sekolah: number;
+    tahun: number;
+    label: string;
+}
+
+const DRAFT_KEY = 'fktp_pendaftaran_draft_v1';
+
+const STEPS = [
+    { num: 1, label: 'Identitas & Kontak' },
+    { num: 2, label: 'Data Sekolah' },
+    { num: 3, label: 'Motivasi & Kirim' },
+] as const;
+
+export default function Index({
+    jurusanOptions = [],
+    angkatanOptions = [],
+}: {
+    jurusanOptions?: JurusanOption[];
+    angkatanOptions?: AngkatanOption[];
+}) {
     const { auth } = usePage<PageProps>().props;
     const isLoggedIn = Boolean(auth?.user);
 
+    const angkatanSekolahChoices = useMemo(() => {
+        const defaultRange = [51, 52, 53, 54, 55, 56, 57, 58, 59, 60];
+        return Array.from(
+            new Set([
+                ...angkatanOptions.map((a) => a.angkatan_sekolah),
+                ...defaultRange,
+            ]),
+        ).sort((a, b) => a - b);
+    }, [angkatanOptions]);
+
+    const loadDraft = () => {
+        if (typeof window === 'undefined') return null;
+        try {
+            const raw = window.sessionStorage.getItem(DRAFT_KEY);
+            return raw ? JSON.parse(raw) : null;
+        } catch {
+            return null;
+        }
+    };
+
+    const initialDraft = loadDraft();
+
     const { data, setData, post, processing, errors, reset, recentlySuccessful } = useForm({
-        nama_lengkap: '',
-        no_hp: '',
-        email: '',
-        kelas: '',
-        jurusan: jurusanOptions[0]?.label ?? '',
-        alasan_gabung: '',
+        nama_lengkap: initialDraft?.nama_lengkap ?? auth?.user?.name ?? '',
+        no_hp: initialDraft?.no_hp ?? '',
+        email: initialDraft?.email ?? auth?.user?.email ?? '',
+        angkatan_sekolah: initialDraft?.angkatan_sekolah ?? String(angkatanSekolahChoices[0] ?? 51),
+        jurusan: initialDraft?.jurusan ?? jurusanOptions[0]?.label ?? '',
+        alasan_gabung: initialDraft?.alasan_gabung ?? '',
     });
 
+    const [step, setStep] = useState<number>(initialDraft?.step ?? 1);
     const [clientErrors, setClientErrors] = useState<Record<string, string>>({});
+    const [touched, setTouched] = useState<Record<string, boolean>>({});
 
-    const validateClient = () => {
-        const next: Record<string, string> = {};
-        if (!data.nama_lengkap.trim()) next.nama_lengkap = 'Nama lengkap wajib diisi.';
-        else if (data.nama_lengkap.trim().length < 3) next.nama_lengkap = 'Nama lengkap minimal 3 karakter.';
-
-        if (!data.no_hp.trim()) next.no_hp = 'Nomor WhatsApp aktif wajib diisi.';
-        else if (!/^(\+62|62|0)8[0-9]{7,12}$/.test(data.no_hp.trim())) {
-            next.no_hp = 'Format nomor WhatsApp tidak valid (contoh: 081234567890).';
+    // Persist draft in sessionStorage so switching steps or refreshing never loses input
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        try {
+            window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ ...data, step }));
+        } catch {
+            // ignore storage errors
         }
+    }, [data, step]);
 
-        if (data.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email.trim())) {
-            next.email = 'Format alamat email tidak valid.';
+    const emitToast = (type: 'success' | 'error', text: string) => {
+        window.dispatchEvent(new CustomEvent('fktp:toast', { detail: { type, text } }));
+    };
+
+    const validateField = (field: keyof typeof data, value: string): string => {
+        const trimmed = value.trim();
+        switch (field) {
+            case 'nama_lengkap':
+                if (!trimmed) return 'Nama lengkap wajib diisi.';
+                if (trimmed.length < 3) return 'Nama lengkap minimal 3 karakter.';
+                return '';
+            case 'no_hp':
+                if (!trimmed) return 'Nomor WhatsApp aktif wajib diisi.';
+                if (!/^(\+62|62|0)8[0-9]{7,12}$/.test(trimmed)) {
+                    return 'Format nomor WhatsApp tidak valid (contoh: 081234567890).';
+                }
+                return '';
+            case 'email':
+                if (trimmed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+                    return 'Format alamat email tidak valid.';
+                }
+                return '';
+            case 'angkatan_sekolah':
+                if (!trimmed) return 'Angkatan sekolah wajib dipilih.';
+                return '';
+            case 'jurusan':
+                if (!trimmed) return 'Jurusan wajib dipilih.';
+                return '';
+            case 'alasan_gabung':
+                if (!trimmed) return 'Alasan bergabung wajib diisi.';
+                if (trimmed.length < 10) return 'Alasan bergabung minimal 10 karakter.';
+                if (value.length > 2000) return 'Alasan bergabung maksimal 2000 karakter.';
+                return '';
+            default:
+                return '';
         }
+    };
 
-        if (!data.kelas.trim()) next.kelas = 'Tingkat / kelas wajib diisi.';
-        if (!data.jurusan.trim()) next.jurusan = 'Jurusan wajib dipilih.';
+    const handleFieldChange = (field: keyof typeof data, value: string) => {
+        setData(field, value);
+        setTouched((prev) => ({ ...prev, [field]: true }));
+        setClientErrors((prev) => ({ ...prev, [field]: validateField(field, value) }));
+    };
 
-        if (!data.alasan_gabung.trim()) next.alasan_gabung = 'Alasan bergabung wajib diisi.';
-        else if (data.alasan_gabung.trim().length < 10) next.alasan_gabung = 'Alasan bergabung minimal 10 karakter.';
-        else if (data.alasan_gabung.length > 2000) next.alasan_gabung = 'Alasan bergabung maksimal 2000 karakter.';
-
-        setClientErrors(next);
-        return Object.keys(next).length === 0;
+    const validateFields = (fields: (keyof typeof data)[]) => {
+        const nextErrors: Record<string, string> = {};
+        const nextTouched: Record<string, boolean> = {};
+        fields.forEach((f) => {
+            nextTouched[f] = true;
+            const err = validateField(f, data[f]);
+            if (err) nextErrors[f] = err;
+        });
+        setTouched((prev) => ({ ...prev, ...nextTouched }));
+        setClientErrors((prev) => ({ ...prev, ...nextErrors }));
+        return Object.keys(nextErrors).length === 0;
     };
 
     const requireLogin = () => {
@@ -70,29 +159,80 @@ export default function Index({ jurusanOptions = [] }: { jurusanOptions?: Jurusa
         return false;
     };
 
+    const goNextStep = () => {
+        if (requireLogin()) return;
+        if (step === 1 && !validateFields(['nama_lengkap', 'no_hp', 'email'])) {
+            emitToast('error', 'Periksa kembali identitas dan nomor WhatsApp Anda.');
+            return;
+        }
+        if (step === 2 && !validateFields(['angkatan_sekolah', 'jurusan'])) {
+            emitToast('error', 'Pilih angkatan sekolah dan jurusan terlebih dahulu.');
+            return;
+        }
+        setStep((prev) => Math.min(3, prev + 1));
+    };
+
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
         if (requireLogin()) return;
         if (processing) return;
-        if (!validateClient()) return;
+
+        const allValid = validateFields([
+            'nama_lengkap',
+            'no_hp',
+            'email',
+            'angkatan_sekolah',
+            'jurusan',
+            'alasan_gabung',
+        ]);
+        if (!allValid) {
+            emitToast('error', 'Masih ada kolom yang belum valid. Silakan periksa kembali.');
+            return;
+        }
 
         post(route('pendaftaran.store'), {
             preserveScroll: true,
             onSuccess: () => {
                 setClientErrors({});
+                setTouched({});
+                setStep(1);
                 reset();
+                try {
+                    window.sessionStorage.removeItem(DRAFT_KEY);
+                } catch {
+                    // ignore
+                }
+            },
+            onError: (serverErrors) => {
+                if (serverErrors.nama_lengkap || serverErrors.no_hp || serverErrors.email) {
+                    setStep(1);
+                } else if (serverErrors.angkatan_sekolah || serverErrors.jurusan) {
+                    setStep(2);
+                } else {
+                    setStep(3);
+                }
+                emitToast('error', 'Pendaftaran belum dapat dikirim. Periksa kolom bertanda merah.');
             },
         });
     };
 
     const getError = (field: keyof typeof data) => errors[field] || clientErrors[field];
+    const isFieldValid = (field: keyof typeof data) =>
+        Boolean(touched[field]) && Boolean(data[field].trim()) && !getError(field);
 
-    const inputClass = (hasError?: string) =>
-        `w-full px-4 py-3 bg-[var(--bg)] rounded-[4px] text-[var(--text)] text-[15px] border focus:outline-none transition-colors ${
+    const inputClass = (field: keyof typeof data) => {
+        const hasError = getError(field);
+        const valid = isFieldValid(field);
+        return `w-full px-4 py-3 bg-[var(--bg)] rounded-[4px] text-[var(--text)] text-[15px] border focus:outline-none transition-colors ${
             hasError
                 ? 'border-red-600 focus:border-red-600'
-                : 'border-[var(--border)] focus:border-[var(--btn-primary)]'
+                : valid
+                  ? 'border-[var(--accent)] focus:border-[var(--accent)]'
+                  : 'border-[var(--border)] focus:border-[var(--btn-primary)]'
         }`;
+    };
+
+    const progressPercent = Math.round((step / STEPS.length) * 100);
 
     return (
         <PublicLayout>
@@ -114,7 +254,7 @@ export default function Index({ jurusanOptions = [] }: { jurusanOptions?: Jurusa
 
                     <div className="max-w-3xl space-y-4">
                         <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)]">
-                            Seleksi User Baru
+                            Seleksi Anggota Baru
                         </div>
                         <h1 className="font-serif text-[40px] sm:text-[54px] font-semibold text-[var(--text)] leading-[1.06]">
                             Bergabung Bersama FKTP SMKN 1 Cimahi
@@ -130,22 +270,64 @@ export default function Index({ jurusanOptions = [] }: { jurusanOptions?: Jurusa
                 <div className="max-w-[1280px] mx-auto px-4 sm:px-8 lg:px-12">
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
                         <div className="lg:col-span-7 bg-[var(--surface)] p-6 sm:p-8 lg:p-10 rounded-[4px] border border-[var(--border)]">
-                            <div className="mb-8 pb-6 border-b border-[var(--border)]">
-                                <h2 className="font-serif text-3xl font-semibold text-[var(--text)] mb-2">
-                                    Formulir Pendaftaran User
-                                </h2>
-                                <p className="text-[15px] text-[var(--text-secondary)] leading-[1.7]">
-                                    Isi data diri Anda secara lengkap dan akurat di bawah ini. Pendaftaran akan ditinjau oleh pengurus sebelum akun keanggotaan resmi diaktifkan.
+                            <div className="mb-6 pb-6 border-b border-[var(--border)]">
+                                <div className="flex items-center justify-between gap-4 mb-2">
+                                    <h2 className="font-serif text-3xl font-semibold text-[var(--text)]">
+                                        Formulir Pendaftaran
+                                    </h2>
+                                    <span className="font-mono text-xs font-semibold text-[var(--accent)]">
+                                        Langkah {step}/{STEPS.length}
+                                    </span>
+                                </div>
+                                <p className="text-[14px] text-[var(--text-secondary)] leading-[1.7]">
+                                    Draft tersimpan otomatis di browser saat Anda berpindah langkah.
                                 </p>
+
+                                {/* Multi-step Progress Bar */}
+                                <div className="mt-5 space-y-3">
+                                    <div className="h-1.5 w-full rounded-full bg-[var(--surface-alt)] overflow-hidden">
+                                        <div
+                                            className="h-full bg-[var(--btn-primary)] transition-all duration-300 ease-out"
+                                            style={{ width: `${progressPercent}%` }}
+                                        />
+                                    </div>
+                                    <div className="grid grid-cols-3 gap-2">
+                                        {STEPS.map((s) => {
+                                            const active = step === s.num;
+                                            const done = step > s.num;
+                                            return (
+                                                <button
+                                                    key={s.num}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        if (s.num < step) setStep(s.num);
+                                                    }}
+                                                    className={`text-left px-2.5 py-2 rounded-[4px] border transition-colors ${
+                                                        active
+                                                            ? 'border-[var(--btn-primary)] bg-[var(--surface-alt)] text-[var(--text)]'
+                                                            : done
+                                                              ? 'border-[var(--accent)]/50 bg-[var(--bg)] text-[var(--accent)] cursor-pointer'
+                                                              : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text-secondary)] opacity-70 cursor-default'
+                                                    }`}
+                                                >
+                                                    <div className="font-mono text-[10px] uppercase tracking-[0.08em]">
+                                                        0{s.num}
+                                                    </div>
+                                                    <div className="text-xs font-semibold truncate">{s.label}</div>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
                             </div>
 
                             {recentlySuccessful && (
                                 <div className="mb-6 p-4 rounded-[4px] bg-[var(--surface-alt)] border border-[var(--accent)] text-[var(--text)] text-sm flex items-start gap-3">
-                                    <CheckCircle2 size={18} className="text-[var(--accent)] mt-0.5" />
+                                    <CheckCircle2 size={18} className="text-[var(--accent)] mt-0.5 shrink-0" />
                                     <div>
                                         <p className="font-semibold">Pendaftaran Berhasil Dikirim!</p>
                                         <p className="text-xs text-[var(--text-secondary)] mt-1">
-                                            Data Anda telah tersimpan dan berstatus <strong>Menunggu Konfirmasi</strong>. Pengurus akan segera memverifikasi dan memberikan kredensial akun Anda.
+                                            Data Anda telah tersimpan dan berstatus <strong>Menunggu Konfirmasi</strong>. Pengurus akan segera memverifikasi pendaftaran Anda.
                                         </p>
                                     </div>
                                 </div>
@@ -179,174 +361,215 @@ export default function Index({ jurusanOptions = [] }: { jurusanOptions?: Jurusa
                                 className="space-y-6"
                                 noValidate
                             >
-                                <div>
-                                    <label htmlFor="nama_lengkap" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)] mb-2">
-                                        Nama Lengkap <span className="text-red-600">*</span>
-                                    </label>
-                                    <input
-                                        id="nama_lengkap"
-                                        type="text"
-                                        required
-                                        value={data.nama_lengkap}
-                                        onChange={(e) => {
-                                            setData('nama_lengkap', e.target.value);
-                                            setClientErrors((p) => ({ ...p, nama_lengkap: '' }));
-                                        }}
-                                        placeholder="Nama lengkap sesuai kartu pelajar"
-                                        className={inputClass(getError('nama_lengkap'))}
-                                    />
-                                    {getError('nama_lengkap') && (
-                                        <p className="text-red-600 text-xs mt-1.5 flex items-center gap-1">
-                                            <AlertCircle size={13} />
-                                            <span>{getError('nama_lengkap')}</span>
-                                        </p>
-                                    )}
-                                </div>
+                                {/* STEP 1: IDENTITAS & KONTAK */}
+                                {step === 1 && (
+                                    <div key="step-1" className="modal-enter space-y-5">
+                                        <div>
+                                            <label htmlFor="nama_lengkap" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)] mb-2">
+                                                Nama Lengkap <span className="text-red-600">*</span>
+                                            </label>
+                                            <input
+                                                id="nama_lengkap"
+                                                type="text"
+                                                required
+                                                value={data.nama_lengkap}
+                                                onChange={(e) => handleFieldChange('nama_lengkap', e.target.value)}
+                                                placeholder="Nama lengkap sesuai kartu pelajar"
+                                                className={inputClass('nama_lengkap')}
+                                            />
+                                            {getError('nama_lengkap') && (
+                                                <p className="text-red-600 text-xs mt-1.5 flex items-center gap-1">
+                                                    <AlertCircle size={13} />
+                                                    <span>{getError('nama_lengkap')}</span>
+                                                </p>
+                                            )}
+                                        </div>
 
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                                    <div>
-                                        <label htmlFor="no_hp" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)] mb-2">
-                                            No. WhatsApp <span className="text-red-600">*</span>
-                                        </label>
-                                        <input
-                                            id="no_hp"
-                                            type="tel"
-                                            required
-                                            value={data.no_hp}
-                                            onChange={(e) => {
-                                                setData('no_hp', e.target.value);
-                                                setClientErrors((p) => ({ ...p, no_hp: '' }));
-                                            }}
-                                            placeholder="Contoh: 081234567890"
-                                            className={inputClass(getError('no_hp'))}
-                                        />
-                                        {getError('no_hp') && (
-                                            <p className="text-red-600 text-xs mt-1.5 flex items-center gap-1">
-                                                <AlertCircle size={13} />
-                                                <span>{getError('no_hp')}</span>
-                                            </p>
-                                        )}
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                                            <div>
+                                                <label htmlFor="no_hp" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)] mb-2">
+                                                    No. WhatsApp <span className="text-red-600">*</span>
+                                                </label>
+                                                <input
+                                                    id="no_hp"
+                                                    type="tel"
+                                                    required
+                                                    value={data.no_hp}
+                                                    onChange={(e) => handleFieldChange('no_hp', e.target.value)}
+                                                    placeholder="Contoh: 081234567890"
+                                                    className={inputClass('no_hp')}
+                                                />
+                                                {getError('no_hp') && (
+                                                    <p className="text-red-600 text-xs mt-1.5 flex items-center gap-1">
+                                                        <AlertCircle size={13} />
+                                                        <span>{getError('no_hp')}</span>
+                                                    </p>
+                                                )}
+                                            </div>
+
+                                            <div>
+                                                <label htmlFor="email" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)] mb-2">
+                                                    Email Aktif
+                                                </label>
+                                                <input
+                                                    id="email"
+                                                    type="email"
+                                                    value={data.email}
+                                                    onChange={(e) => handleFieldChange('email', e.target.value)}
+                                                    placeholder="email@sekolah.sch.id"
+                                                    className={inputClass('email')}
+                                                />
+                                                {getError('email') && (
+                                                    <p className="text-red-600 text-xs mt-1.5 flex items-center gap-1">
+                                                        <AlertCircle size={13} />
+                                                        <span>{getError('email')}</span>
+                                                    </p>
+                                                )}
+                                            </div>
+                                        </div>
                                     </div>
+                                )}
 
-                                    <div>
-                                        <label htmlFor="email" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)] mb-2">
-                                            Email Aktif
-                                        </label>
-                                        <input
-                                            id="email"
-                                            type="email"
-                                            value={data.email}
-                                            onChange={(e) => {
-                                                setData('email', e.target.value);
-                                                setClientErrors((p) => ({ ...p, email: '' }));
-                                            }}
-                                            placeholder="email@sekolah.sch.id"
-                                            className={inputClass(getError('email'))}
-                                        />
-                                        {getError('email') && (
-                                            <p className="text-red-600 text-xs mt-1.5 flex items-center gap-1">
-                                                <AlertCircle size={13} />
-                                                <span>{getError('email')}</span>
+                                {/* STEP 2: DATA SEKOLAH */}
+                                {step === 2 && (
+                                    <div key="step-2" className="modal-enter grid grid-cols-1 sm:grid-cols-2 gap-5">
+                                        <div>
+                                            <label htmlFor="angkatan_sekolah" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)] mb-2">
+                                                Angkatan Sekolah <span className="text-red-600">*</span>
+                                            </label>
+                                            <select
+                                                id="angkatan_sekolah"
+                                                required
+                                                value={data.angkatan_sekolah}
+                                                onChange={(e) => handleFieldChange('angkatan_sekolah', e.target.value)}
+                                                className={inputClass('angkatan_sekolah')}
+                                            >
+                                                {angkatanSekolahChoices.map((num) => (
+                                                    <option key={num} value={String(num)}>
+                                                        Angkatan @{num}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                            {getError('angkatan_sekolah') && (
+                                                <p className="text-red-600 text-xs mt-1.5 flex items-center gap-1">
+                                                    <AlertCircle size={13} />
+                                                    <span>{getError('angkatan_sekolah')}</span>
+                                                </p>
+                                            )}
+                                            <p className="text-[11px] text-[var(--text-secondary)] mt-1.5">
+                                                Kelas (A, B, atau C) akan dilengkapi setelah pendaftaran Anda diterima.
                                             </p>
-                                        )}
-                                    </div>
-                                </div>
+                                        </div>
 
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                                    <div>
-                                        <label htmlFor="kelas" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)] mb-2">
-                                            Tingkat / Kelas <span className="text-red-600">*</span>
-                                        </label>
-                                        <input
-                                            id="kelas"
-                                            type="text"
-                                            required
-                                            value={data.kelas}
-                                            onChange={(e) => {
-                                                setData('kelas', e.target.value);
-                                                setClientErrors((p) => ({ ...p, kelas: '' }));
-                                            }}
-                                            placeholder="Contoh: X, XI, atau XII"
-                                            className={inputClass(getError('kelas'))}
-                                        />
-                                        {getError('kelas') && (
-                                            <p className="text-red-600 text-xs mt-1.5 flex items-center gap-1">
-                                                <AlertCircle size={13} />
-                                                <span>{getError('kelas')}</span>
-                                            </p>
-                                        )}
-                                    </div>
-
-                                    <div>
-                                        <label htmlFor="jurusan" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)] mb-2">
-                                            Jurusan / Peminatan <span className="text-red-600">*</span>
-                                        </label>
-                                        <select
-                                            id="jurusan"
-                                            required
-                                            value={data.jurusan}
-                                            onChange={(e) => {
-                                                setData('jurusan', e.target.value);
-                                                setClientErrors((p) => ({ ...p, jurusan: '' }));
-                                            }}
-                                            className={inputClass(getError('jurusan'))}
-                                        >
-                                            <option value="" disabled>
-                                                -- Pilih Jurusan SMKN 1 Cimahi --
-                                            </option>
-                                            {jurusanOptions.map((j) => (
-                                                <option key={j.id} value={j.label}>
-                                                    {j.label} — {j.lama_studi} Tahun
+                                        <div>
+                                            <label htmlFor="jurusan" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)] mb-2">
+                                                Jurusan / Peminatan <span className="text-red-600">*</span>
+                                            </label>
+                                            <select
+                                                id="jurusan"
+                                                required
+                                                value={data.jurusan}
+                                                onChange={(e) => handleFieldChange('jurusan', e.target.value)}
+                                                className={inputClass('jurusan')}
+                                            >
+                                                <option value="" disabled>
+                                                    -- Pilih Jurusan SMKN 1 Cimahi --
                                                 </option>
-                                            ))}
-                                        </select>
-                                        {getError('jurusan') && (
-                                            <p className="text-red-600 text-xs mt-1.5 flex items-center gap-1">
-                                                <AlertCircle size={13} />
-                                                <span>{getError('jurusan')}</span>
-                                            </p>
-                                        )}
+                                                {jurusanOptions.map((j) => (
+                                                    <option key={j.id} value={j.label}>
+                                                        {j.label} — {j.lama_studi} Tahun
+                                                    </option>
+                                                ))}
+                                            </select>
+                                            {getError('jurusan') && (
+                                                <p className="text-red-600 text-xs mt-1.5 flex items-center gap-1">
+                                                    <AlertCircle size={13} />
+                                                    <span>{getError('jurusan')}</span>
+                                                </p>
+                                            )}
+                                        </div>
                                     </div>
-                                </div>
+                                )}
 
-                                <div>
-                                    <div className="flex items-center justify-between mb-2">
-                                        <label htmlFor="alasan_gabung" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
-                                            Alasan / Motivasi Bergabung <span className="text-red-600">*</span>
-                                        </label>
-                                        <span className={`text-[11px] font-medium ${data.alasan_gabung.length > 2000 ? 'text-red-600 font-bold' : 'text-[var(--text-secondary)]'}`}>
-                                            {data.alasan_gabung.length} / 2000
+                                {/* STEP 3: MOTIVASI & RINGKASAN */}
+                                {step === 3 && (
+                                    <div key="step-3" className="modal-enter space-y-5">
+                                        <div>
+                                            <div className="flex items-center justify-between mb-2">
+                                                <label htmlFor="alasan_gabung" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
+                                                    Alasan / Motivasi Bergabung <span className="text-red-600">*</span>
+                                                </label>
+                                                <span className={`text-[11px] font-medium ${data.alasan_gabung.length > 2000 ? 'text-red-600 font-bold' : 'text-[var(--text-secondary)]'}`}>
+                                                    {data.alasan_gabung.length} / 2000
+                                                </span>
+                                            </div>
+                                            <textarea
+                                                id="alasan_gabung"
+                                                rows={4}
+                                                required
+                                                value={data.alasan_gabung}
+                                                onChange={(e) => handleFieldChange('alasan_gabung', e.target.value)}
+                                                placeholder="Ceritakan minat Anda terhadap teknologi atau rekayasa dan apa yang ingin Anda capai di FKTP SMKN 1 Cimahi..."
+                                                className={`${inputClass('alasan_gabung')} resize-y`}
+                                            />
+                                            {getError('alasan_gabung') && (
+                                                <p className="text-red-600 text-xs mt-1.5 flex items-center gap-1">
+                                                    <AlertCircle size={13} />
+                                                    <span>{getError('alasan_gabung')}</span>
+                                                </p>
+                                            )}
+                                        </div>
+
+                                        <div className="p-4 rounded-[4px] border border-[var(--border)] bg-[var(--bg)] space-y-2 text-xs">
+                                            <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)]">
+                                                Ringkasan Data Pendaftaran
+                                            </div>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[var(--text-secondary)]">
+                                                <div>Nama: <strong className="text-[var(--text)]">{data.nama_lengkap || '-'}</strong></div>
+                                                <div>WhatsApp: <strong className="text-[var(--text)]">{data.no_hp || '-'}</strong></div>
+                                                <div>Angkatan: <strong className="text-[var(--text)]">@{data.angkatan_sekolah}</strong></div>
+                                                <div>Jurusan: <strong className="text-[var(--text)]">{data.jurusan || '-'}</strong></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* Navigation Buttons */}
+                                <div className="pt-4 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-3">
+                                    {step > 1 ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => setStep((s) => Math.max(1, s - 1))}
+                                            className="editorial-btn-secondary px-5 py-3 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.08em]"
+                                        >
+                                            <ArrowLeft size={14} />
+                                            <span>Kembali</span>
+                                        </button>
+                                    ) : (
+                                        <span className="text-[11px] text-[var(--text-secondary)]">
+                                            Kolom bertanda * wajib diisi.
                                         </span>
-                                    </div>
-                                    <textarea
-                                        id="alasan_gabung"
-                                        rows={4}
-                                        required
-                                        value={data.alasan_gabung}
-                                        onChange={(e) => {
-                                            setData('alasan_gabung', e.target.value);
-                                            setClientErrors((p) => ({ ...p, alasan_gabung: '' }));
-                                        }}
-                                        placeholder="Ceritakan minat Anda terhadap teknologi atau rekayasa dan apa yang ingin Anda capai di FKTP SMKN 1 Cimahi..."
-                                        className={`${inputClass(getError('alasan_gabung'))} resize-y`}
-                                    />
-                                    {getError('alasan_gabung') && (
-                                        <p className="text-red-600 text-xs mt-1.5 flex items-center gap-1">
-                                            <AlertCircle size={13} />
-                                            <span>{getError('alasan_gabung')}</span>
-                                        </p>
                                     )}
-                                </div>
 
-                                <div className="pt-2">
-                                    <button
-                                        type="submit"
-                                        disabled={processing}
-                                        className="editorial-btn-primary w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 text-xs font-semibold uppercase tracking-[0.08em] disabled:opacity-50"
-                                    >
-                                        <span>{processing ? 'Memproses Formulir...' : 'Daftar Sekarang'}</span>
-                                        <ArrowRight size={14} />
-                                    </button>
+                                    {step < 3 ? (
+                                        <button
+                                            type="button"
+                                            onClick={goNextStep}
+                                            className="editorial-btn-primary px-6 py-3 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.08em]"
+                                        >
+                                            <span>Lanjut</span>
+                                            <ArrowRight size={14} />
+                                        </button>
+                                    ) : (
+                                        <button
+                                            type="submit"
+                                            disabled={processing}
+                                            className="editorial-btn-primary px-8 py-3 inline-flex items-center justify-center gap-2 text-xs font-semibold uppercase tracking-[0.08em] disabled:opacity-50"
+                                        >
+                                            <span>{processing ? 'Memproses Formulir...' : 'Daftar Sekarang'}</span>
+                                            <ArrowRight size={14} />
+                                        </button>
+                                    )}
                                 </div>
                             </form>
                         </div>
@@ -391,19 +614,19 @@ export default function Index({ jurusanOptions = [] }: { jurusanOptions?: Jurusa
                             <div className="bg-[var(--surface)] p-6 sm:p-8 rounded-[4px] border border-[var(--border)]">
                                 <h3 className="font-serif text-2xl font-semibold text-[var(--text)] mb-4 pb-3 border-b border-[var(--border)] flex items-center gap-2.5">
                                     <ShieldCheck size={18} className="text-[var(--btn-primary)]" />
-                                    <span>Syarat User</span>
+                                    <span>Syarat Anggota</span>
                                 </h3>
                                 <ul className="space-y-3 text-sm text-[var(--text-secondary)]">
                                     <li className="flex items-start gap-2.5">
-                                        <CheckCircle2 size={16} className="text-[var(--accent)] mt-0.5" />
+                                        <CheckCircle2 size={16} className="text-[var(--accent)] mt-0.5 shrink-0" />
                                         <span>Siswa aktif SMKN 1 Cimahi dari seluruh konsentrasi keahlian.</span>
                                     </li>
                                     <li className="flex items-start gap-2.5">
-                                        <CheckCircle2 size={16} className="text-[var(--accent)] mt-0.5" />
+                                        <CheckCircle2 size={16} className="text-[var(--accent)] mt-0.5 shrink-0" />
                                         <span>Memiliki antusiasme di bidang sains, riset rekayasa, atau teknologi informasi.</span>
                                     </li>
                                     <li className="flex items-start gap-2.5">
-                                        <CheckCircle2 size={16} className="text-[var(--accent)] mt-0.5" />
+                                        <CheckCircle2 size={16} className="text-[var(--accent)] mt-0.5 shrink-0" />
                                         <span>Bersedia berkomitmen mengikuti kumpul rutin setiap Sabtu dan jadwal fleksibel yang disepakati.</span>
                                     </li>
                                 </ul>

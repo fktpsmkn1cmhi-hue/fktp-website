@@ -76,7 +76,7 @@ test('user login dapat mendaftar anggota dengan nomor hp, email, dan jurusan ser
         'nama_lengkap' => 'Ahmad Santoso',
         'no_hp' => '081234567890',
         'email' => 'ahmad@example.com',
-        'kelas' => 'X-MIPA-1',
+        'angkatan_sekolah' => 51,
         'jurusan' => 'Rekayasa Perangkat Lunak (RPL)',
         'alasan_gabung' => 'Ingin mengembangkan bakat kepemimpinan dan minat teknologi di FKTP.',
     ];

@@ -16,6 +16,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -121,6 +122,18 @@ class AnggotaDashboardController extends Controller
         ]);
     }
 
+    private function deleteLocalAvatar(?string $avatarUrl): void
+    {
+        if (! $avatarUrl || ! str_starts_with($avatarUrl, '/storage/')) {
+            return;
+        }
+
+        $relativePath = substr($avatarUrl, strlen('/storage/'));
+        if ($relativePath !== '' && Storage::disk('public')->exists($relativePath)) {
+            Storage::disk('public')->delete($relativePath);
+        }
+    }
+
     public function store(Request $request): RedirectResponse
     {
         $this->authorizeManage($request->user());
@@ -139,6 +152,7 @@ class AnggotaDashboardController extends Controller
             'tahun_kelulusan' => ['required', 'integer', 'min:2026', 'max:2110'],
             'keahlian' => ['nullable', 'string', 'max:300'],
             'password' => ['nullable', 'string', 'min:6'],
+            'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ], [
             'name.required' => 'Nama lengkap wajib diisi.',
             'jurusan.required' => 'Jurusan wajib dipilih.',
@@ -151,6 +165,9 @@ class AnggotaDashboardController extends Controller
             'tahun_kelulusan.required' => 'Tahun kelulusan wajib diisi.',
             'tahun_kelulusan.min' => 'Tahun kelulusan minimal 2026.',
             'password.min' => 'Password minimal 6 karakter.',
+            'foto.image' => 'Berkas foto harus berupa gambar.',
+            'foto.mimes' => 'Format foto harus JPG, PNG, atau WEBP.',
+            'foto.max' => 'Ukuran foto maksimal 5 MB.',
         ]);
 
         $cleanVal = function (?string $val): ?string {
@@ -180,6 +197,12 @@ class AnggotaDashboardController extends Controller
             ? $validated['password']
             : CredentialGeneratorService::generatePassword();
 
+        $uploadedAvatarUrl = null;
+        if ($request->hasFile('foto')) {
+            $storedPath = $request->file('foto')->store('avatars', 'public');
+            $uploadedAvatarUrl = '/storage/'.$storedPath;
+        }
+
         $newUser = User::create([
             'name' => $validated['name'],
             'username' => $username,
@@ -188,6 +211,7 @@ class AnggotaDashboardController extends Controller
             'initial_password' => $password,
             'role' => Role::Anggota,
             'no_hp' => $noHp,
+            'avatar_url' => $uploadedAvatarUrl,
         ]);
 
         $angkatanFktp = ! empty($validated['angkatan_fktp']) ? (int) $validated['angkatan_fktp'] : null;
@@ -250,6 +274,8 @@ class AnggotaDashboardController extends Controller
             'tahun_kelulusan' => ['required', 'integer', 'min:2026', 'max:2110'],
             'keahlian' => ['nullable', 'string', 'max:300'],
             'password' => ['nullable', 'string', 'min:6'],
+            'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'hapus_foto' => ['nullable', 'boolean'],
         ], [
             'name.required' => 'Nama lengkap wajib diisi.',
             'jurusan.required' => 'Jurusan wajib dipilih.',
@@ -262,6 +288,9 @@ class AnggotaDashboardController extends Controller
             'tahun_kelulusan.required' => 'Tahun kelulusan wajib diisi.',
             'tahun_kelulusan.min' => 'Tahun kelulusan minimal 2026.',
             'password.min' => 'Password minimal 6 karakter.',
+            'foto.image' => 'Berkas foto harus berupa gambar.',
+            'foto.mimes' => 'Format foto harus JPG, PNG, atau WEBP.',
+            'foto.max' => 'Ukuran foto maksimal 5 MB.',
         ]);
 
         $cleanVal = function (?string $val): ?string {
@@ -279,6 +308,15 @@ class AnggotaDashboardController extends Controller
         $user->name = $validated['name'];
         $user->email = $cleanVal($validated['email'] ?? null);
         $user->no_hp = $cleanVal($validated['no_hp'] ?? null);
+
+        if ($request->hasFile('foto')) {
+            $this->deleteLocalAvatar($user->avatar_url);
+            $storedPath = $request->file('foto')->store('avatars', 'public');
+            $user->avatar_url = '/storage/'.$storedPath;
+        } elseif ($request->boolean('hapus_foto')) {
+            $this->deleteLocalAvatar($user->avatar_url);
+            $user->avatar_url = null;
+        }
 
         if (! empty($validated['password'])) {
             $user->password = Hash::make($validated['password']);
@@ -379,6 +417,7 @@ class AnggotaDashboardController extends Controller
 
         $user = User::onlyTrashed()->findOrFail($id);
         $name = $user->name;
+        $this->deleteLocalAvatar($user->avatar_url);
         $user->anggotaProfile()?->delete();
         PendaftaranCalonAnggota::where('user_id', $user->id)->forceDelete();
         $user->anggotaProfile()?->forceDelete();

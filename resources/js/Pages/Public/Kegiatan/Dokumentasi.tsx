@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { TouchEvent, useEffect, useRef, useState } from 'react';
 import { Head, Link } from '@inertiajs/react';
 import PublicLayout from '@/Layouts/PublicLayout';
 import UpcomingAgendaWidget from '@/Components/Sidebar/UpcomingAgendaWidget';
 import StatsHighlightWidget from '@/Components/Sidebar/StatsHighlightWidget';
 import JoinCommunityCtaWidget from '@/Components/Sidebar/JoinCommunityCtaWidget';
-import { Calendar, Camera, ChevronRight, Home, ImageIcon, Video } from '@/Components/Icons';
+import { ArrowLeft, ArrowRight, Calendar, Camera, ChevronRight, Home, ImageIcon, Video, X } from '@/Components/Icons';
 
 interface KategoriKegiatan {
     id: number;
@@ -54,6 +54,8 @@ interface Props {
 
 export default function Dokumentasi({ dokumentasiList, kategoriList = [] }: Props) {
     const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+    const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+    const touchStartX = useRef<number | null>(null);
 
     const formatDate = (dateString: string) => {
         try {
@@ -71,6 +73,51 @@ export default function Dokumentasi({ dokumentasiList, kategoriList = [] }: Prop
     const filteredItems = selectedCategory
         ? dokumentasiList.data.filter((item) => item.kegiatan?.kategori?.slug === selectedCategory)
         : dokumentasiList.data;
+
+    useEffect(() => {
+        if (lightboxIdx === null) return;
+        const prev = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                setLightboxIdx(null);
+            } else if (e.key === 'ArrowLeft' && filteredItems.length > 1) {
+                e.preventDefault();
+                setLightboxIdx((i) => (i === null ? null : (i - 1 + filteredItems.length) % filteredItems.length));
+            } else if (e.key === 'ArrowRight' && filteredItems.length > 1) {
+                e.preventDefault();
+                setLightboxIdx((i) => (i === null ? null : (i + 1) % filteredItems.length));
+            }
+        };
+
+        window.addEventListener('keydown', onKeyDown);
+        return () => {
+            document.body.style.overflow = prev;
+            window.removeEventListener('keydown', onKeyDown);
+        };
+    }, [lightboxIdx, filteredItems.length]);
+
+    const handleLightboxTouchStart = (e: TouchEvent<HTMLDivElement>) => {
+        touchStartX.current = e.touches[0]?.clientX ?? null;
+    };
+
+    const handleLightboxTouchEnd = (e: TouchEvent<HTMLDivElement>) => {
+        if (touchStartX.current === null || filteredItems.length <= 1) return;
+        const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
+        const diff = touchStartX.current - endX;
+        if (Math.abs(diff) > 40) {
+            setLightboxIdx((i) => {
+                if (i === null) return null;
+                return diff > 0
+                    ? (i + 1) % filteredItems.length
+                    : (i - 1 + filteredItems.length) % filteredItems.length;
+            });
+        }
+        touchStartX.current = null;
+    };
+
+    const activeLightboxItem = lightboxIdx !== null ? filteredItems[lightboxIdx] ?? null : null;
 
     // Non-uniform editorial gallery geometry (galeri berukuran tidak seragam)
     const getGallerySpanClass = (idx: number) => {
@@ -116,7 +163,7 @@ export default function Dokumentasi({ dokumentasiList, kategoriList = [] }: Prop
                         </div>
                         <div className="lg:col-span-4">
                             <p className="text-[16px] text-[var(--text-secondary)] leading-[1.7]">
-                                Kumpulan momen terbaik dari setiap kegiatan dan program yang diselenggarakan oleh Forum Kancah Teknologi Pembangunan Bandung.
+                                Kumpulan momen terbaik dari setiap kegiatan dan program yang diselenggarakan oleh Forum Kancah Teknologi Pembangunan SMKN 1 Cimahi.
                             </p>
                         </div>
                     </div>
@@ -174,7 +221,17 @@ export default function Dokumentasi({ dokumentasiList, kategoriList = [] }: Prop
                                         return (
                                             <figure
                                                 key={item.id}
-                                                className={`editorial-card overflow-hidden flex flex-col ${
+                                                onClick={() => setLightboxIdx(idx)}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter' || e.key === ' ') {
+                                                        e.preventDefault();
+                                                        setLightboxIdx(idx);
+                                                    }
+                                                }}
+                                                role="button"
+                                                tabIndex={0}
+                                                aria-label={`Buka pratinjau ${item.judul}`}
+                                                className={`editorial-card overflow-hidden flex flex-col cursor-pointer hover:-translate-y-0.5 hover:shadow-md transition-all duration-300 ${
                                                     idx % 5 === 0 || idx % 5 === 4 ? 'md:col-span-2' : 'md:col-span-1'
                                                 }`}
                                             >
@@ -186,6 +243,7 @@ export default function Dokumentasi({ dokumentasiList, kategoriList = [] }: Prop
                                                     <img
                                                         src={mediaSrc}
                                                         alt={item.judul}
+                                                        loading="lazy"
                                                         className="w-full h-full object-cover transition-transform duration-300 hover:scale-[1.03]"
                                                     />
                                                     <span className="absolute top-3 right-3 px-2.5 py-1 rounded-[4px] bg-[#0A1128] text-white border border-[#1F2B52] font-mono text-[10px] uppercase tracking-[0.12em] inline-flex items-center gap-1.5">
@@ -260,6 +318,91 @@ export default function Dokumentasi({ dokumentasiList, kategoriList = [] }: Prop
                     </div>
                 </div>
             </section>
+
+            {/* Lightbox Modal (Swipeable + Keyboard Nav) */}
+            {activeLightboxItem && lightboxIdx !== null && (
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={activeLightboxItem.judul}
+                    onClick={() => setLightboxIdx(null)}
+                    onTouchStart={handleLightboxTouchStart}
+                    onTouchEnd={handleLightboxTouchEnd}
+                    className="fixed inset-0 z-[9999] bg-[#070D1F]/90 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6"
+                >
+                    <div
+                        key={activeLightboxItem.id}
+                        onClick={(e) => e.stopPropagation()}
+                        className="modal-enter relative w-full max-w-4xl bg-[var(--surface)] border border-[var(--border)] rounded-[6px] overflow-hidden shadow-2xl flex flex-col max-h-[90vh]"
+                    >
+                        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b border-[var(--border)] bg-[var(--surface-alt)]">
+                            <div className="min-w-0">
+                                <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--accent)]">
+                                    {lightboxIdx + 1} / {filteredItems.length} • {formatDate(activeLightboxItem.created_at)}
+                                </span>
+                                <h3 className="font-serif text-lg sm:text-xl font-semibold text-[var(--text)] truncate">
+                                    {activeLightboxItem.judul}
+                                </h3>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setLightboxIdx(null)}
+                                aria-label="Tutup lightbox"
+                                className="w-8 h-8 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--btn-primary)] flex items-center justify-center shrink-0"
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+
+                        <div className="relative bg-[#070D1F] flex items-center justify-center min-h-[260px] max-h-[65vh] overflow-hidden">
+                            <img
+                                src={
+                                    activeLightboxItem.file_path ||
+                                    activeLightboxItem.thumbnail_url ||
+                                    activeLightboxItem.url ||
+                                    'https://placehold.co/800x600/1E3A8A/ffffff?text=FKTP+Dokumentasi'
+                                }
+                                alt={activeLightboxItem.judul}
+                                className="max-w-full max-h-[65vh] object-contain"
+                            />
+
+                            {filteredItems.length > 1 && (
+                                <>
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            setLightboxIdx(
+                                                (lightboxIdx - 1 + filteredItems.length) % filteredItems.length,
+                                            )
+                                        }
+                                        aria-label="Foto sebelumnya"
+                                        className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-[#0A1128]/80 border border-white/20 text-white hover:border-[#39FF88] hover:text-[#39FF88] flex items-center justify-center transition-colors"
+                                    >
+                                        <ArrowLeft size={18} />
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setLightboxIdx((lightboxIdx + 1) % filteredItems.length)}
+                                        aria-label="Foto berikutnya"
+                                        className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-[#0A1128]/80 border border-white/20 text-white hover:border-[#39FF88] hover:text-[#39FF88] flex items-center justify-center transition-colors"
+                                    >
+                                        <ArrowRight size={18} />
+                                    </button>
+                                </>
+                            )}
+                        </div>
+
+                        {(activeLightboxItem.caption || activeLightboxItem.deskripsi || activeLightboxItem.kegiatan) && (
+                            <div className="px-4 sm:px-6 py-3.5 border-t border-[var(--border)] bg-[var(--surface)] text-xs sm:text-sm text-[var(--text-secondary)]">
+                                {activeLightboxItem.caption ||
+                                    activeLightboxItem.deskripsi ||
+                                    activeLightboxItem.kegiatan?.nama_kegiatan ||
+                                    activeLightboxItem.kegiatan?.judul}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
         </PublicLayout>
     );
 }

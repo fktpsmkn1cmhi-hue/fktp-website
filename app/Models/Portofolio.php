@@ -18,6 +18,10 @@ class Portofolio extends Model
         'judul',
         'deskripsi',
         'kategori',
+        'peran',
+        'teknologi',
+        'tahun',
+        'gambar_path',
         'file_path',
         'file_name',
         'mime_type',
@@ -31,6 +35,7 @@ class Portofolio extends Model
         return [
             'tanggal_karya' => 'date',
             'file_size' => 'integer',
+            'tahun' => 'integer',
         ];
     }
 
@@ -46,6 +51,6 @@ class Portofolio extends Model
 
     public function isImage(): bool
     {
-        return str_starts_with($this->mime_type, 'image/');
+        return is_string($this->mime_type) && str_starts_with($this->mime_type, 'image/');
     }
 }

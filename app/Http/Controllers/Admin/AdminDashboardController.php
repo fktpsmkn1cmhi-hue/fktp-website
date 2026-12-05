@@ -13,12 +13,15 @@ use App\Models\Kegiatan;
 use App\Models\LaporanKegiatan;
 use App\Models\MateriKegiatan;
 use App\Models\PendaftaranCalonAnggota;
+use App\Models\Portofolio;
+use App\Models\ProfileChangeRequest;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\CredentialGeneratorService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -152,11 +155,29 @@ class AdminDashboardController extends Controller
                 'is_verified' => (bool) $u->is_verified,
                 'verified_at' => $u->verified_at?->toISOString(),
                 'requested_at' => $u->verification_requested_at?->toISOString(),
+                'verification_reason' => $u->verification_reason,
                 'divisi' => $u->anggotaProfile?->divisi ?: '-',
                 'angkatan' => $u->anggotaProfile?->formatted_angkatan ?? '-',
             ]);
 
         $angkatans = Angkatan::options()->values();
+
+        $changeRequests = ProfileChangeRequest::with('user')
+            ->where('status', 'pending')
+            ->latest()
+            ->take(20)
+            ->get()
+            ->map(fn (ProfileChangeRequest $req) => [
+                'id' => $req->id,
+                'user_id' => $req->user_id,
+                'user_name' => $req->user?->name ?? '-',
+                'target_type' => $req->target_type,
+                'action' => $req->action,
+                'target_id' => $req->target_id,
+                'payload' => $req->payload,
+                'reason' => $req->reason,
+                'created_at' => $req->created_at?->diffForHumans(),
+            ]);
 
         return Inertia::render('Admin/Dashboard', [
             'stats' => $stats,
@@ -165,6 +186,7 @@ class AdminDashboardController extends Controller
             'calonAnggotaPending' => $calonAnggotaPending,
             'usersForVerification' => $usersForVerification,
             'angkatans' => $angkatans,
+            'changeRequests' => $changeRequests,
         ]);
     }
 
@@ -189,30 +211,53 @@ class AdminDashboardController extends Controller
             $pendaftaran->email = $email;
 
             if (! $pendaftaran->user_id) {
-                $user = User::create([
-                    'name' => $pendaftaran->nama_lengkap,
-                    'username' => $username,
-                    'email' => $email,
-                    'password' => Hash::make($password),
-                    'initial_password' => $password,
-                    'role' => Role::Anggota,
-                    'no_hp' => $pendaftaran->no_hp,
-                ]);
+                $existingUser = User::where('email', $email)->first();
 
-                $defaultAngkatan = Angkatan::query()->orderByDesc('tahun')->first();
+                if ($existingUser) {
+                    $user = $existingUser;
+                    if ($user->role === Role::User) {
+                        $user->role = Role::Anggota;
+                    }
+                    if (! $user->no_hp && $pendaftaran->no_hp) {
+                        $user->no_hp = $pendaftaran->no_hp;
+                    }
+                    $user->save();
+                } else {
+                    $user = User::create([
+                        'name' => $pendaftaran->nama_lengkap,
+                        'username' => $username,
+                        'email' => $email,
+                        'password' => Hash::make($password),
+                        'initial_password' => $password,
+                        'role' => Role::Anggota,
+                        'no_hp' => $pendaftaran->no_hp,
+                    ]);
+                }
 
-                AnggotaProfile::create([
-                    'user_id' => $user->id,
-                    'kelas' => $pendaftaran->kelas,
-                    'jurusan' => $pendaftaran->jurusan,
-                    'jabatan' => 'Anggota',
-                    'angkatan' => $defaultAngkatan ? $defaultAngkatan->label : 'Angkatan 1 (@51)',
-                    'angkatan_fktp' => $defaultAngkatan?->angkatan_fktp ?? 1,
-                    'angkatan_sekolah' => $defaultAngkatan?->angkatan_sekolah ?? 51,
-                    'tahun_angkatan' => $defaultAngkatan?->tahun ?? 2026,
-                    'status' => 'aktif',
-                    'minat_bakat' => $pendaftaran->alasan_gabung,
-                ]);
+                $angkatanSekolah = (int) ($pendaftaran->angkatan_sekolah ?: 51);
+                $matchedAngkatan = Angkatan::where('angkatan_sekolah', $angkatanSekolah)->first();
+                $angkatanFktp = $matchedAngkatan?->angkatan_fktp;
+                $tahunAngkatan = $matchedAngkatan?->tahun ?? (2026 + max(0, $angkatanSekolah - 51));
+                $matchedJurusan = Jurusan::query()->get()
+                    ->first(fn (Jurusan $j) => $j->label === $pendaftaran->jurusan || $j->nama === $pendaftaran->jurusan || $j->kode === $pendaftaran->jurusan);
+                $lamaStudi = $matchedJurusan?->lama_studi ?? 3;
+
+                $user->anggotaProfile()->updateOrCreate(
+                    ['user_id' => $user->id],
+                    [
+                        'kelas' => ! empty($pendaftaran->kelas) && $pendaftaran->kelas !== '-' ? $pendaftaran->kelas : '-',
+                        'jurusan' => $pendaftaran->jurusan,
+                        'jabatan' => 'Anggota',
+                        'angkatan' => Angkatan::formatLabel($angkatanFktp, $angkatanSekolah),
+                        'angkatan_fktp' => $angkatanFktp,
+                        'angkatan_sekolah' => $angkatanSekolah,
+                        'tahun_angkatan' => $tahunAngkatan,
+                        'tahun_kelulusan' => $tahunAngkatan + $lamaStudi,
+                        'status' => 'aktif',
+                        'onboarding_completed' => false,
+                        'minat_bakat' => $pendaftaran->alasan_gabung,
+                    ]
+                );
 
                 $pendaftaran->user_id = $user->id;
             }
@@ -277,6 +322,7 @@ class AdminDashboardController extends Controller
         $user->verified_at = null;
         $user->verified_by = null;
         $user->verification_requested_at = null;
+        $user->verification_reason = null;
         $user->save();
 
         ActivityLogger::log(
@@ -287,6 +333,98 @@ class AdminDashboardController extends Controller
         );
 
         return back()->with('success', "Verifikasi akun {$user->name} telah dicabut.");
+    }
+
+    public function approveChangeRequest(Request $request, ProfileChangeRequest $changeRequest): RedirectResponse
+    {
+        if ($changeRequest->status !== 'pending') {
+            return back()->with('error', 'Pengajuan ini sudah diproses sebelumnya.');
+        }
+
+        $targetUser = $changeRequest->user;
+        $payload = $changeRequest->payload ?? [];
+
+        if ($changeRequest->target_type === 'profil' || $changeRequest->target_type === 'keahlian') {
+            if ($targetUser) {
+                if (! empty($payload['name'])) {
+                    $targetUser->name = $payload['name'];
+                }
+                if (array_key_exists('no_hp', $payload)) {
+                    $targetUser->no_hp = $payload['no_hp'];
+                }
+                if (! empty($payload['avatar_url'])) {
+                    $targetUser->avatar_url = $payload['avatar_url'];
+                }
+                $targetUser->save();
+
+                $profileUpdates = array_filter([
+                    'kelas' => $payload['kelas'] ?? null,
+                    'jurusan' => $payload['jurusan'] ?? null,
+                    'tanggal_lahir' => $payload['tanggal_lahir'] ?? null,
+                    'tahun_kelulusan' => $payload['tahun_kelulusan'] ?? null,
+                    'bio' => array_key_exists('bio', $payload) ? $payload['bio'] : null,
+                    'pengalaman' => array_key_exists('pengalaman', $payload) ? $payload['pengalaman'] : null,
+                    'keahlian' => $payload['keahlian'] ?? null,
+                ], fn ($v) => $v !== null);
+
+                if (! empty($profileUpdates) && $targetUser->anggotaProfile) {
+                    $targetUser->anggotaProfile->update($profileUpdates);
+                }
+            }
+        } elseif ($changeRequest->target_type === 'portofolio') {
+            $portofolio = Portofolio::where('id', $changeRequest->target_id)
+                ->where('user_id', $changeRequest->user_id)
+                ->first();
+
+            if ($portofolio) {
+                if ($changeRequest->action === 'delete') {
+                    if ($portofolio->file_path && Storage::disk('local')->exists($portofolio->file_path)) {
+                        Storage::disk('local')->delete($portofolio->file_path);
+                    }
+                    if ($portofolio->gambar_path && Storage::disk('local')->exists($portofolio->gambar_path)) {
+                        Storage::disk('local')->delete($portofolio->gambar_path);
+                    }
+                    $portofolio->delete();
+                } elseif ($changeRequest->action === 'update') {
+                    $portofolio->update(array_intersect_key($payload, array_flip([
+                        'judul', 'deskripsi', 'kategori', 'peran', 'teknologi', 'tahun', 'tautan_eksternal', 'tanggal_karya',
+                        'file_path', 'file_name', 'mime_type', 'file_size', 'gambar_path',
+                    ])));
+                }
+            }
+        }
+
+        $changeRequest->update([
+            'status' => 'approved',
+            'reviewed_by' => $request->user()->id,
+            'reviewed_at' => now(),
+            'review_note' => $request->input('review_note', 'Disetujui oleh Admin.'),
+        ]);
+
+        ActivityLogger::log(
+            'Profil & Portofolio',
+            'konfirmasi',
+            "Menyetujui pengajuan {$changeRequest->action} {$changeRequest->target_type} milik {$targetUser?->name}.",
+            $request->user()
+        );
+
+        return back()->with('success', 'Pengajuan perubahan berhasil disetujui dan langsung diterapkan.');
+    }
+
+    public function rejectChangeRequest(Request $request, ProfileChangeRequest $changeRequest): RedirectResponse
+    {
+        if ($changeRequest->status !== 'pending') {
+            return back()->with('error', 'Pengajuan ini sudah diproses sebelumnya.');
+        }
+
+        $changeRequest->update([
+            'status' => 'rejected',
+            'reviewed_by' => $request->user()->id,
+            'reviewed_at' => now(),
+            'review_note' => $request->input('review_note', 'Ditolak oleh Admin.'),
+        ]);
+
+        return back()->with('success', 'Pengajuan perubahan telah ditolak.');
     }
 
     public function storeAngkatan(Request $request): RedirectResponse

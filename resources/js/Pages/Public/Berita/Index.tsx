@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import { Berita, KategoriBerita, Kegiatan, PaginatedData } from '@/types';
 import PublicLayout from '@/Layouts/PublicLayout';
@@ -44,12 +44,26 @@ export default function BeritaIndex({
     const [periode, setPeriode] = useState(filters.periode || 'all');
     const [activeKategori, setActiveKategori] = useState(filters.kategori || 'all');
 
+    useEffect(() => {
+        const trimmed = search.trim();
+        const current = (filters.q || '').trim();
+        if (trimmed === current) return;
+        const timer = window.setTimeout(() => {
+            router.get(
+                '/berita',
+                { q: trimmed, kategori: activeKategori, periode },
+                { preserveState: true, preserveScroll: true, replace: true },
+            );
+        }, 300);
+        return () => window.clearTimeout(timer);
+    }, [search]);
+
     const handleSearchSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         router.get(
             '/berita',
             { q: search, kategori: activeKategori, periode },
-            { preserveState: true }
+            { preserveState: true, preserveScroll: true, replace: true },
         );
     };
 
@@ -58,7 +72,7 @@ export default function BeritaIndex({
         router.get(
             '/berita',
             { q: search, kategori: slug, periode },
-            { preserveState: true }
+            { preserveState: true, preserveScroll: true, replace: true },
         );
     };
 
@@ -68,7 +82,7 @@ export default function BeritaIndex({
         router.get(
             '/berita',
             { q: search, kategori: activeKategori, periode: val },
-            { preserveState: true }
+            { preserveState: true, preserveScroll: true, replace: true },
         );
     };
 

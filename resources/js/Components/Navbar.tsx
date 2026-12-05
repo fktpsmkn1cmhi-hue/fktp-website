@@ -1,8 +1,9 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import { PageProps } from '@/types';
 import ThemeToggle from '@/Components/ThemeToggle';
-import { ChevronDown, LogIn, Menu, X, ArrowUpRight } from '@/Components/Icons';
+import QuickSearchModal from '@/Components/QuickSearchModal';
+import { ChevronDown, LogIn, Menu, Search, X, ArrowUpRight } from '@/Components/Icons';
 
 export default function Navbar() {
     const { url, props } = usePage<PageProps>();
@@ -10,6 +11,8 @@ export default function Navbar() {
 
     const isBeranda = url === '/' || url === '';
     const isTentang = url.startsWith('/tentang');
+    const isAnggota = url.startsWith('/anggota');
+    const isMentor = url === '/mentor';
     const isBerita = url.startsWith('/berita');
     const isKegiatan = url.startsWith('/kegiatan');
     const isPendaftaran = url.startsWith('/pendaftaran');
@@ -17,7 +20,76 @@ export default function Navbar() {
 
     const [kegiatanOpen, setKegiatanOpen] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+    const [searchOpen, setSearchOpen] = useState(false);
+    const [scrolled, setScrolled] = useState(false);
+
     const kegiatanRef = useRef<HTMLDivElement>(null);
+    const navRef = useRef<HTMLElement>(null);
+    const itemRefs = useRef<Record<string, HTMLElement | null>>({});
+    const [indicator, setIndicator] = useState<{ left: number; width: number; opacity: number }>({
+        left: 0,
+        width: 0,
+        opacity: 0,
+    });
+
+    const activeKey = isBeranda
+        ? 'beranda'
+        : isTentang
+          ? 'tentang'
+          : isAnggota
+            ? 'anggota'
+            : isMentor
+              ? 'mentor'
+              : isBerita
+                ? 'berita'
+                : isKegiatan
+                  ? 'kegiatan'
+                  : isPendaftaran
+                    ? 'pendaftaran'
+                    : isKontak
+                      ? 'kontak'
+                      : '';
+
+    const moveIndicatorTo = useCallback((key: string) => {
+        const navEl = navRef.current;
+        const targetEl = key ? itemRefs.current[key] : null;
+        if (!navEl || !targetEl) {
+            setIndicator((prev) => ({ ...prev, opacity: 0 }));
+            return;
+        }
+        const navRect = navEl.getBoundingClientRect();
+        const itemRect = targetEl.getBoundingClientRect();
+        setIndicator({
+            left: itemRect.left - navRect.left,
+            width: itemRect.width,
+            opacity: 1,
+        });
+    }, []);
+
+    useEffect(() => {
+        moveIndicatorTo(activeKey);
+        const onResize = () => moveIndicatorTo(activeKey);
+        window.addEventListener('resize', onResize);
+        return () => window.removeEventListener('resize', onResize);
+    }, [activeKey, moveIndicatorTo, url]);
+
+    useEffect(() => {
+        const onScroll = () => setScrolled(window.scrollY > 24);
+        onScroll();
+        window.addEventListener('scroll', onScroll, { passive: true });
+        return () => window.removeEventListener('scroll', onScroll);
+    }, []);
+
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+                e.preventDefault();
+                setSearchOpen((prev) => !prev);
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, []);
 
     useEffect(() => {
         setMobileMenuOpen(false);
@@ -57,26 +129,42 @@ export default function Navbar() {
     ];
 
     const linkClass = (active: boolean) =>
-        `px-3.5 py-2 rounded-[4px] text-xs font-semibold uppercase tracking-[0.08em] transition-colors duration-200 ${
+        `px-3 py-2 rounded-[4px] text-xs font-semibold uppercase tracking-[0.08em] transition-colors duration-200 ${
             active
-                ? 'bg-[var(--surface-alt)] text-[var(--btn-primary)] border border-[var(--border)]'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text)] border border-transparent'
+                ? 'text-[var(--btn-primary)]'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text)]'
         }`;
 
     return (
         <>
             {/* STICKY TOP HEADER (Desktop & Mobile) */}
-            <header className="sticky top-0 z-40 w-full bg-[var(--surface)] border-b border-[var(--border)]">
-                <div className="max-w-[1280px] mx-auto px-4 sm:px-8 lg:px-12 h-16 lg:h-[72px] flex items-center justify-between gap-4">
+            <header
+                className={`sticky top-0 z-40 w-full border-b border-[var(--border)] transition-all duration-300 ease-out ${
+                    scrolled
+                        ? 'bg-[var(--surface)]/95 backdrop-blur-md shadow-xs'
+                        : 'bg-[var(--surface)]'
+                }`}
+            >
+                <div
+                    className={`max-w-[1280px] mx-auto px-4 sm:px-8 lg:px-12 flex items-center justify-between gap-3 transition-[height] duration-300 ease-out ${
+                        scrolled ? 'h-14 lg:h-[60px]' : 'h-16 lg:h-[72px]'
+                    }`}
+                >
                     {/* Brand Logo */}
                     <Link href="/" className="flex items-center gap-3 shrink-0 group">
                         <img
                             src="/images/logo-fktp.jpg"
                             alt="Logo FKTP SMKN 1 Cimahi"
-                            className="h-12 w-auto max-w-[96px] object-contain rounded-[4px] bg-white px-1.5 py-0.5 border border-[var(--border)]"
+                            className={`w-auto max-w-[96px] object-contain rounded-[4px] bg-white px-1.5 py-0.5 border border-[var(--border)] transition-all duration-300 ${
+                                scrolled ? 'h-9' : 'h-11 sm:h-12'
+                            }`}
                         />
                         <div className="min-w-0">
-                            <span className="font-serif text-[22px] font-semibold leading-none tracking-tight text-[var(--text)] block">
+                            <span
+                                className={`font-serif font-semibold leading-none tracking-tight text-[var(--text)] block transition-all duration-300 ${
+                                    scrolled ? 'text-[19px]' : 'text-[22px]'
+                                }`}
+                            >
                                 FKTP
                             </span>
                             <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)] block mt-0.5">
@@ -85,26 +173,57 @@ export default function Navbar() {
                         </div>
                     </Link>
 
-                    {/* Desktop Horizontal Navigation */}
-                    <nav aria-label="Menu Utama" className="hidden lg:flex items-center gap-1">
-                        <Link href="/" className={linkClass(isBeranda)}>
-                            Beranda
-                        </Link>
-                        <Link href="/tentang" className={linkClass(isTentang)}>
-                            Tentang
-                        </Link>
-                        <Link href="/berita" className={linkClass(isBerita)}>
-                            Berita
-                        </Link>
+                    {/* Desktop Horizontal Navigation with Sliding Indicator */}
+                    <nav
+                        ref={navRef}
+                        aria-label="Menu Utama"
+                        onMouseLeave={() => moveIndicatorTo(activeKey)}
+                        className="hidden lg:flex items-center gap-0.5 relative py-1"
+                    >
+                        <span
+                            aria-hidden="true"
+                            style={{
+                                transform: `translateX(${indicator.left}px)`,
+                                width: `${indicator.width}px`,
+                                opacity: indicator.opacity,
+                            }}
+                            className="pointer-events-none absolute bottom-0 left-0 h-[2px] rounded-full bg-[var(--btn-primary)] transition-all duration-300 ease-out"
+                        />
+
+                        {[
+                            { key: 'beranda', label: 'Beranda', href: '/', active: isBeranda },
+                            { key: 'tentang', label: 'Tentang', href: '/tentang', active: isTentang },
+                            { key: 'anggota', label: 'Anggota', href: '/anggota', active: isAnggota },
+                            { key: 'mentor', label: 'Mentor', href: '/mentor', active: isMentor },
+                            { key: 'berita', label: 'Berita', href: '/berita', active: isBerita },
+                        ].map((item) => (
+                            <Link
+                                key={item.key}
+                                href={item.href}
+                                ref={(el) => {
+                                    itemRefs.current[item.key] = el as HTMLElement | null;
+                                }}
+                                onMouseEnter={() => moveIndicatorTo(item.key)}
+                                onFocus={() => moveIndicatorTo(item.key)}
+                                className={linkClass(item.active)}
+                            >
+                                {item.label}
+                            </Link>
+                        ))}
 
                         {/* Dropdown Kegiatan */}
                         <div className="relative" ref={kegiatanRef}>
                             <button
                                 type="button"
+                                ref={(el) => {
+                                    itemRefs.current['kegiatan'] = el;
+                                }}
+                                onMouseEnter={() => moveIndicatorTo('kegiatan')}
+                                onFocus={() => moveIndicatorTo('kegiatan')}
                                 onClick={() => setKegiatanOpen(!kegiatanOpen)}
                                 aria-expanded={kegiatanOpen}
                                 aria-haspopup="menu"
-                                className={`${linkClass(isKegiatan)} inline-flex items-center gap-1.5`}
+                                className={`${linkClass(isKegiatan)} inline-flex items-center gap-1`}
                             >
                                 <span>Kegiatan</span>
                                 <ChevronDown
@@ -116,7 +235,7 @@ export default function Navbar() {
                             {kegiatanOpen && (
                                 <div
                                     role="menu"
-                                    className="absolute top-full left-0 mt-2 w-64 bg-[var(--surface)] border border-[var(--border)] rounded-[4px] shadow-md p-2 z-50"
+                                    className="modal-enter absolute top-full left-0 mt-2 w-64 bg-[var(--surface)] border border-[var(--border)] rounded-[4px] shadow-md p-2 z-50"
                                 >
                                     {kegiatanItems.map((item) => {
                                         const subActive = url === item.path;
@@ -145,24 +264,50 @@ export default function Navbar() {
                             )}
                         </div>
 
-                        <Link href="/pendaftaran" className={linkClass(isPendaftaran)}>
-                            Pendaftaran
-                        </Link>
-                        <Link href="/kontak" className={linkClass(isKontak)}>
-                            Kontak
-                        </Link>
+                        {[
+                            { key: 'pendaftaran', label: 'Pendaftaran', href: '/pendaftaran', active: isPendaftaran },
+                            { key: 'kontak', label: 'Kontak', href: '/kontak', active: isKontak },
+                        ].map((item) => (
+                            <Link
+                                key={item.key}
+                                href={item.href}
+                                ref={(el) => {
+                                    itemRefs.current[item.key] = el as HTMLElement | null;
+                                }}
+                                onMouseEnter={() => moveIndicatorTo(item.key)}
+                                onFocus={() => moveIndicatorTo(item.key)}
+                                className={linkClass(item.active)}
+                            >
+                                {item.label}
+                            </Link>
+                        ))}
                     </nav>
 
                     {/* Right Utility Actions */}
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-2">
+                        {/* Quick Search Trigger (Ctrl+K) */}
+                        <button
+                            type="button"
+                            onClick={() => setSearchOpen(true)}
+                            aria-label="Pencarian cepat (Ctrl+K)"
+                            title="Pencarian cepat (Ctrl+K)"
+                            className="h-9 px-2.5 sm:px-3 rounded-[4px] border border-[var(--border)] bg-[var(--bg)] hover:border-[var(--btn-primary)] text-[var(--text-secondary)] hover:text-[var(--text)] inline-flex items-center gap-2 transition-colors"
+                        >
+                            <Search size={14} />
+                            <span className="hidden xl:inline text-[11px] font-medium">Cari...</span>
+                            <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded-[3px] border border-[var(--border)] bg-[var(--surface)] text-[10px] font-mono text-[var(--text-secondary)]">
+                                Ctrl K
+                            </kbd>
+                        </button>
+
                         <ThemeToggle variant="icon" />
 
                         {user ? (
                             <Link
                                 href="/dashboard"
-                                className="hidden sm:inline-flex items-center gap-2 px-3.5 py-2 rounded-[4px] border border-[var(--border)] bg-[var(--surface-alt)] hover:border-[var(--btn-primary)] transition-colors"
+                                className="hidden sm:inline-flex items-center gap-2 px-3 py-2 rounded-[4px] border border-[var(--border)] bg-[var(--surface-alt)] hover:border-[var(--btn-primary)] transition-colors"
                             >
-                                <span className="text-xs font-semibold text-[var(--text)] max-w-[120px] truncate">
+                                <span className="text-xs font-semibold text-[var(--text)] max-w-[100px] truncate">
                                     {user.name}
                                 </span>
                                 <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)]">
@@ -173,7 +318,7 @@ export default function Navbar() {
                         ) : (
                             <Link
                                 href="/login"
-                                className="editorial-btn-primary hidden sm:inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold uppercase tracking-[0.08em]"
+                                className="editorial-btn-primary hidden sm:inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.08em]"
                             >
                                 <span>Masuk</span>
                                 <LogIn size={14} />
@@ -194,6 +339,8 @@ export default function Navbar() {
                     </div>
                 </div>
             </header>
+
+            <QuickSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
 
             {/* MOBILE FULL-SCREEN OVERLAY MENU */}
             {mobileMenuOpen && (
@@ -224,6 +371,8 @@ export default function Navbar() {
                         {[
                             { label: 'Beranda', href: '/', active: isBeranda },
                             { label: 'Tentang', href: '/tentang', active: isTentang },
+                            { label: 'Anggota', href: '/anggota', active: isAnggota },
+                            { label: 'Mentor', href: '/mentor', active: isMentor },
                             { label: 'Berita', href: '/berita', active: isBerita },
                         ].map((item) => (
                             <Link

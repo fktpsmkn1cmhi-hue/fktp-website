@@ -14,6 +14,9 @@ export interface User {
     is_pengurus_inti?: boolean;
     is_verified?: boolean;
     is_verified_by_admin?: boolean;
+    divisi?: string | null;
+    jurusan?: string | null;
+    needs_onboarding?: boolean;
 }
 
 export interface KategoriBerita {

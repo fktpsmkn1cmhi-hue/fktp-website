@@ -6,15 +6,19 @@ use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Models\Angkatan;
 use App\Models\User;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class TentangController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
-        $angkatanOptions = Angkatan::options()->values()->all();
-        $defaultAngkatan = $angkatanOptions[0] ?? [
+        $viewer = $request->user();
+        $viewerCanViewProtected = $viewer !== null && $viewer->isVerifiedByAdmin();
+
+        $angkatanOptions = Angkatan::options()->values();
+        $defaultAngkatan = $angkatanOptions->first() ?? [
             'id' => 1,
             'angkatan_fktp' => 1,
             'angkatan_sekolah' => 51,
@@ -23,38 +27,52 @@ class TentangController extends Controller
         ];
 
         $members = User::where(function ($q) {
-            $q->whereIn('role', [Role::Pengurus->value, Role::Anggota->value])
+            $q->whereIn('role', [Role::Pengurus->value, Role::Admin->value])
+                ->whereHas('anggotaProfile')
                 ->orWhere(function ($sub) {
-                    $sub->where('role', Role::Admin->value)
-                        ->whereHas('anggotaProfile');
+                    $sub->where('role', Role::Anggota->value)
+                        ->whereHas('anggotaProfile', function ($ob) {
+                            $ob->where('onboarding_completed', true)->orWhereNull('onboarding_completed');
+                        });
                 });
         })
             ->with('anggotaProfile')
             ->withCount('portofolios')
             ->orderBy('name')
             ->get()
-            ->map(function (User $u) use ($defaultAngkatan): array {
+            ->map(function (User $u) use ($defaultAngkatan, $viewer, $viewerCanViewProtected, $angkatanOptions): array {
                 $profile = $u->anggotaProfile;
                 $roleVal = is_string($u->role) ? $u->role : $u->role->value;
+                $isOwner = $viewer !== null && $viewer->id === $u->id;
+                $canViewProtected = $isOwner || $viewerCanViewProtected;
 
-                $angkatanFktp = $profile?->angkatan_fktp ?? $defaultAngkatan['angkatan_fktp'];
-                $angkatanSekolah = $profile?->angkatan_sekolah ?? $defaultAngkatan['angkatan_sekolah'];
-                $tahunAngkatan = $profile?->tahun_angkatan ?? $defaultAngkatan['tahun'];
-                $angkatanLabel = $profile?->formatted_angkatan !== '-'
-                    ? ($profile?->formatted_angkatan ?? $defaultAngkatan['label'])
-                    : Angkatan::formatLabel($angkatanFktp, $angkatanSekolah);
+                $isDemisioner = ($profile?->status ?? 'aktif') === 'lengser';
+                $isPengurus = $roleVal === Role::Pengurus->value || ($roleVal === Role::Admin->value && $profile !== null);
+                $statusKey = $isDemisioner ? 'demisioner' : ($isPengurus ? 'pengurus' : 'anggota');
+
+                $angkatanSekolah = $profile?->angkatan_sekolah
+                    ?: (is_numeric($profile?->angkatan) ? (int) $profile->angkatan : $defaultAngkatan['angkatan_sekolah']);
+                $matchedOpt = $angkatanOptions->firstWhere('angkatan_sekolah', $angkatanSekolah);
+                $angkatanFktp = $profile?->angkatan_fktp ?? ($matchedOpt['angkatan_fktp'] ?? ($angkatanSekolah === 51 ? 1 : null));
+                $tahunAngkatan = $profile?->tahun_angkatan ?? ($matchedOpt['tahun'] ?? (2026 + max(0, $angkatanSekolah - 51)));
+
+                $angkatanLabel = $matchedOpt['label']
+                    ?? Angkatan::formatLabel($angkatanFktp, $angkatanSekolah);
 
                 return [
                     'id' => $u->id,
                     'name' => $u->name ?: '-',
                     'role' => $roleVal,
                     'avatar_url' => $u->avatar_url,
-                    'jabatan' => $profile?->jabatan ?: ($roleVal === 'pengurus' ? 'Pengurus' : 'Anggota'),
-                    'divisi' => $profile?->divisi ?: 'Pendidikan',
+                    'jabatan' => $profile?->jabatan ?: ($isPengurus ? 'Pengurus' : 'Anggota'),
+                    'divisi' => trim((string) ($profile?->divisi ?: '')),
+                    'status_key' => $statusKey,
+                    'is_demisioner' => $isDemisioner,
                     'kelas' => $profile?->formatted_kelas ?? '-',
                     'jurusan' => $profile?->jurusan ?: '-',
                     'tanggal_lahir' => $profile?->tanggal_lahir?->format('Y-m-d'),
                     'tanggal_lahir_label' => $profile?->formatted_tanggal_lahir ?? '-',
+                    'can_view_detail' => $canViewProtected,
                     'angkatan' => $angkatanLabel,
                     'angkatan_fktp' => $angkatanFktp,
                     'angkatan_sekolah' => $angkatanSekolah,
@@ -66,6 +84,26 @@ class TentangController extends Controller
                 ];
             });
 
+        // Pastikan seluruh angkatan_sekolah yang dimiliki member tersedia di dropdown Angkatan
+        $existingSekolah = $angkatanOptions->pluck('angkatan_sekolah')->all();
+        $extraOptions = $members
+            ->pluck('angkatan_sekolah')
+            ->filter()
+            ->unique()
+            ->reject(fn ($ang) => in_array((int) $ang, $existingSekolah, true))
+            ->sort()
+            ->values()
+            ->map(fn ($ang) => [
+                'id' => 10000 + (int) $ang,
+                'angkatan_fktp' => (int) $ang === 51 ? 1 : null,
+                'angkatan_sekolah' => (int) $ang,
+                'tahun' => 2026 + max(0, (int) $ang - 51),
+                'tahun_kelulusan' => 2029 + max(0, (int) $ang - 51),
+                'label' => Angkatan::formatLabel((int) $ang === 51 ? 1 : null, (int) $ang),
+            ]);
+
+        $allAngkatanOptions = $angkatanOptions->concat($extraOptions)->sortBy('angkatan_sekolah')->values()->all();
+
         $pengurusFromDb = $members
             ->filter(fn (array $m) => in_array($m['role'], [Role::Pengurus->value, Role::Admin->value], true))
             ->values();
@@ -73,7 +111,7 @@ class TentangController extends Controller
         return Inertia::render('Public/Tentang', [
             'pengurusDb' => $pengurusFromDb,
             'anggotaDb' => $members->values(),
-            'angkatanOptions' => $angkatanOptions,
+            'angkatanOptions' => $allAngkatanOptions,
         ]);
     }
 }

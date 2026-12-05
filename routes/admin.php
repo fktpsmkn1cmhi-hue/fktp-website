@@ -12,6 +12,10 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::post('/users/{user}/verify', [AdminDashboardController::class, 'verifyUser'])->name('users.verify');
     Route::post('/users/{user}/unverify', [AdminDashboardController::class, 'unverifyUser'])->name('users.unverify');
 
+    // Persetujuan Pengajuan Perubahan Profil / Keahlian / Portofolio
+    Route::post('/pengajuan-perubahan/{changeRequest}/approve', [AdminDashboardController::class, 'approveChangeRequest'])->name('change-requests.approve');
+    Route::post('/pengajuan-perubahan/{changeRequest}/reject', [AdminDashboardController::class, 'rejectChangeRequest'])->name('change-requests.reject');
+
     // CRUD Master Angkatan (FKTP, Sekolah, Tahun)
     Route::post('/angkatan', [AdminDashboardController::class, 'storeAngkatan'])->name('angkatan.store');
     Route::post('/angkatan/{angkatan}', [AdminDashboardController::class, 'updateAngkatan'])->name('angkatan.update');

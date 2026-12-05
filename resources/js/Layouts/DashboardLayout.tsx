@@ -2,6 +2,7 @@ import { ReactNode, useState, useEffect } from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import { PageProps } from '@/types';
 import ThemeToggle from '@/Components/ThemeToggle';
+import OnboardingModal from '@/Components/OnboardingModal';
 import {
     AlertCircle,
     BookOpen,
@@ -306,6 +307,16 @@ export default function DashboardLayout({ title, description, children }: Dashbo
                             <span>Dashboard</span>
                         </Link>
 
+                        {user && role !== 'mentor' && (
+                            <Link
+                                href={`/profil/${user.id}?edit=1`}
+                                className={navItemClass(url.startsWith(`/profil/${user.id}`))}
+                            >
+                                <UserCheck size={17} />
+                                <span>Edit Profil &amp; Portofolio</span>
+                            </Link>
+                        )}
+
                         {topMenuItems.map((item) => (
                             <Link key={item.label} href={item.href} className={navItemClass(item.active)}>
                                 <span>{item.icon}</span>
@@ -433,6 +444,8 @@ export default function DashboardLayout({ title, description, children }: Dashbo
                     </section>
                 </div>
             </main>
+
+            <OnboardingModal />
         </div>
     );
 }

@@ -4,6 +4,7 @@ import { PageProps } from '@/types';
 import Navbar from '@/Components/Navbar';
 import Footer from '@/Components/Footer';
 import FloatingActions from '@/Components/FloatingActions';
+import OnboardingModal from '@/Components/OnboardingModal';
 import { AlertCircle, CheckCircle2, X } from '@/Components/Icons';
 
 interface PublicLayoutProps {
@@ -22,6 +23,23 @@ export default function PublicLayout({ children }: PublicLayoutProps) {
             setFlashMsg({ type: 'error', text: props.flash.error });
         }
     }, [props.flash]);
+
+    useEffect(() => {
+        const onToast = (e: Event) => {
+            const detail = (e as CustomEvent<{ type: 'success' | 'error'; text: string }>).detail;
+            if (detail?.text) {
+                setFlashMsg({ type: detail.type || 'success', text: detail.text });
+            }
+        };
+        window.addEventListener('fktp:toast', onToast);
+        return () => window.removeEventListener('fktp:toast', onToast);
+    }, []);
+
+    useEffect(() => {
+        if (!flashMsg) return;
+        const timer = window.setTimeout(() => setFlashMsg(null), 5500);
+        return () => window.clearTimeout(timer);
+    }, [flashMsg]);
 
     useEffect(() => {
         const handleScroll = () => {
@@ -50,10 +68,11 @@ export default function PublicLayout({ children }: PublicLayoutProps) {
 
             {/* Flash Notification Toast */}
             {flashMsg && (
-                <div className="fixed top-20 right-4 sm:right-6 z-50 w-[calc(100%-2rem)] max-w-md">
+                <div className="toast-enter fixed top-20 right-4 sm:right-6 z-[9990] w-[calc(100%-2rem)] max-w-md">
                     <div
                         role="status"
-                        className={`p-4 rounded-[4px] border bg-[var(--surface)] flex items-start gap-3 shadow-sm ${
+                        aria-live="polite"
+                        className={`p-4 rounded-[4px] border bg-[var(--surface)] flex items-start gap-3 shadow-lg ${
                             flashMsg.type === 'success'
                                 ? 'border-[var(--accent)] text-[var(--text)]'
                                 : 'border-red-600 text-[var(--text)]'
@@ -89,6 +108,7 @@ export default function PublicLayout({ children }: PublicLayoutProps) {
             </div>
 
             <FloatingActions />
+            <OnboardingModal />
         </div>
     );
 }

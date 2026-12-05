@@ -44,6 +44,8 @@ class HandleInertiaRequests extends Middleware
                     'is_verified_by_admin' => $user->isVerifiedByAdmin(),
                     'jabatan' => $user->anggotaProfile?->jabatan,
                     'divisi' => $user->anggotaProfile?->divisi,
+                    'jurusan' => $user->anggotaProfile?->jurusan,
+                    'needs_onboarding' => $user->anggotaProfile !== null && ! (bool) $user->anggotaProfile->onboarding_completed,
                 ]) : null,
             ],
             'flash' => [

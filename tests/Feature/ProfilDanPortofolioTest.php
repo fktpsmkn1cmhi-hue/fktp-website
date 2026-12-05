@@ -1,13 +1,18 @@
 <?php
 
+use App\Enums\Role;
+use App\Enums\StatusKegiatan;
 use App\Models\AnggotaProfile;
 use App\Models\Angkatan;
 use App\Models\Berita;
 use App\Models\DokumentasiKegiatan;
 use App\Models\Jurusan;
 use App\Models\KategoriBerita;
+use App\Models\KategoriKegiatan;
+use App\Models\Kegiatan;
 use App\Models\MateriKegiatan;
 use App\Models\Portofolio;
+use App\Models\ProfileChangeRequest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -45,11 +50,25 @@ function makeMemberWithProfile(array $userOverrides = [], array $profileOverride
     return $user->fresh('anggotaProfile');
 }
 
-test('halaman profil lengkap anggota dapat diakses secara publik', function () {
+test('halaman profil lengkap anggota hanya untuk pemilik, admin, atau akun terverifikasi', function () {
     $member = makeMemberWithProfile();
+    $unverified = makeMemberWithProfile(['is_verified' => false]);
+    $verified = makeMemberWithProfile(['is_verified' => true, 'verified_at' => now()]);
+    $admin = User::factory()->create(['role' => Role::Admin]);
 
+    // Tamu diarahkan ke login
     $this->get(route('profil.show', $member->id))
-        ->assertOk();
+        ->assertRedirect(route('login'));
+
+    // Akun belum terverifikasi (bukan pemilik) ditolak 403
+    $this->actingAs($unverified)
+        ->get(route('profil.show', $member->id))
+        ->assertForbidden();
+
+    // Pemilik, akun terverifikasi, dan admin diizinkan
+    $this->actingAs($member)->get(route('profil.show', $member->id))->assertOk();
+    $this->actingAs($verified)->get(route('profil.show', $member->id))->assertOk();
+    $this->actingAs($admin)->get(route('profil.show', $member->id))->assertOk();
 });
 
 test('tamu diarahkan ke halaman login saat mengakses portofolio dan berkas portofolio', function () {
@@ -181,25 +200,30 @@ test('pemilik profil dapat memperbarui profil dan foto sendiri sementara penggun
         ->assertForbidden();
 
     $avatar = UploadedFile::fake()->image('foto-profil.jpg', 400, 400)->size(512);
+    $admin = User::factory()->create(['role' => Role::Admin]);
 
+    // Pemilik non-admin mengajukan perubahan profil (menunggu persetujuan admin, jabatan/divisi tidak ikut berubah)
     $this->actingAs($owner)
         ->post(route('profil.update-public', $owner->id), [
             'name' => 'Raka Pratama',
             'no_hp' => '081234567891',
-            'kelas' => 'XI RPL 2',
-            'jurusan' => 'RPL',
-            'jabatan' => 'Koordinator Media',
+            'kelas' => 'B',
+            'jurusan' => 'Rekayasa Perangkat Lunak (RPL)',
             'tanggal_lahir' => '2009-03-12',
-            'divisi' => 'Media',
-            'angkatan_id' => $angkatan->id,
             'keahlian' => 'UI/UX, React, Tailwind',
             'foto' => $avatar,
         ])
         ->assertRedirect();
 
+    $req = ProfileChangeRequest::where('user_id', $owner->id)->where('status', 'pending')->firstOrFail();
+
+    // Setelah disetujui admin, perubahan langsung tampil di web
+    $this->actingAs($admin)
+        ->post(route('admin.change-requests.approve', $req->id))
+        ->assertRedirect();
+
     $owner->refresh();
     expect($owner->name)->toBe('Raka Pratama');
-    expect($owner->anggotaProfile->divisi)->toBe('Media');
     expect($owner->anggotaProfile->formatted_angkatan)->toBe('Angkatan 1 (@51)');
     expect($owner->anggotaProfile->formatted_tanggal_lahir)->toBe('12 Maret 2009');
     expect($owner->avatar_url)->not->toBeNull();
@@ -349,11 +373,20 @@ test('user yang mengajukan verifikasi muncul di daftar verifikasi admin sedangka
         'is_verified' => false,
     ]);
 
+    // Tanpa alasan ditolak
     $this->actingAs($requestingUser)
-        ->post(route('verifikasi.request'))
+        ->post(route('verifikasi.request'), ['alasan' => ''])
+        ->assertSessionHasErrors(['alasan']);
+
+    // Dengan alasan valid diterima dan tampil di dashboard admin
+    $this->actingAs($requestingUser)
+        ->post(route('verifikasi.request'), [
+            'alasan' => 'Saya dari mitra industri ingin meninjau portofolio siswa untuk program magang.',
+        ])
         ->assertRedirect();
 
     expect($requestingUser->fresh()->verification_requested_at)->not->toBeNull();
+    expect($requestingUser->fresh()->verification_reason)->toBe('Saya dari mitra industri ingin meninjau portofolio siswa untuk program magang.');
     expect($silentUser->fresh()->verification_requested_at)->toBeNull();
 
     $response = $this->actingAs($admin)
@@ -670,6 +703,18 @@ test('pemilik profil dapat menambah dan menghapus portofolio privat sementara pe
         ->delete(route('portofolio.destroy', $portofolio->id))
         ->assertRedirect();
 
+    // Non-admin hapus portofolio mengajukan izin dulu ke Admin
+    expect(Portofolio::find($portofolio->id))->not->toBeNull();
+    $delReq = ProfileChangeRequest::where('user_id', $owner->id)
+        ->where('target_type', 'portofolio')
+        ->where('action', 'delete')
+        ->firstOrFail();
+
+    $admin = User::factory()->create(['role' => Role::Admin]);
+    $this->actingAs($admin)
+        ->post(route('admin.change-requests.approve', $delReq->id))
+        ->assertRedirect();
+
     expect(Portofolio::find($portofolio->id))->toBeNull();
 });
 
@@ -706,7 +751,7 @@ test('pendaftaran calon anggota menolak nomor hp atau email ganda', function () 
         'nama_lengkap' => 'Siti Aisyah',
         'no_hp' => '081299998888',
         'email' => 'siti.aisyah@example.com',
-        'kelas' => 'XI RPL 1',
+        'angkatan_sekolah' => 51,
         'jurusan' => 'Rekayasa Perangkat Lunak (RPL)',
         'alasan_gabung' => 'Ingin belajar pemrograman dan berkolaborasi bersama anggota FKTP SMKN 1 Cimahi.',
     ];
@@ -722,4 +767,326 @@ test('pendaftaran calon anggota menolak nomor hp atau email ganda', function () 
         'no_hp' => '081277776666',
     ]))
         ->assertSessionHasErrors(['email']);
+});
+
+test('katalog anggota menampilkan tanggal lahir dan hanya menampilkan anggota selesai onboarding sementara portofolio tetap privat', function () {
+    $completed = makeMemberWithProfile([], ['onboarding_completed' => true]);
+    $incomplete = makeMemberWithProfile([], ['onboarding_completed' => false]);
+
+    $this->get(route('anggota.katalog'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Public/Anggota/Index')
+            ->has('members.data', 1)
+            ->where('members.data.0.id', $completed->id)
+            ->where('members.data.0.tanggal_lahir_label', '12 Maret 2009')
+            ->where('members.data.0.can_view_detail', false)
+        );
+});
+
+test('onboarding wajib memvalidasi minimal 3 keahlian, mendukung upload foto, dan mengaktifkan profil di katalog', function () {
+    Storage::fake('public');
+    $member = makeMemberWithProfile([], ['onboarding_completed' => false, 'keahlian' => '']);
+
+    // Kurang dari 3 keahlian ditolak
+    $this->actingAs($member)
+        ->post(route('onboarding.complete'), [
+            'tanggal_lahir' => '2009-05-10',
+            'kelas' => 'C',
+            'keahlian' => 'Laravel, React',
+        ])
+        ->assertSessionHasErrors(['keahlian']);
+
+    $foto = UploadedFile::fake()->image('profil-baru.jpg', 400, 500)->size(300);
+
+    // Minimal 3 keahlian + foto diterima
+    $this->actingAs($member)
+        ->post(route('onboarding.complete'), [
+            'tanggal_lahir' => '2009-05-10',
+            'kelas' => 'C',
+            'keahlian' => 'Laravel, React, TypeScript',
+            'foto' => $foto,
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $member->refresh()->load('anggotaProfile');
+    expect($member->anggotaProfile->onboarding_completed)->toBeTrue();
+    expect($member->avatar_url)->not->toBeNull();
+});
+
+test('jabatan koordinator angkatan (koang) hanya bisa diberikan admin untuk divisi inti angkatan 1 (@51)', function () {
+    $admin = User::factory()->create(['role' => Role::Admin]);
+
+    // Ditolak untuk Angkatan @52
+    $this->actingAs($admin)
+        ->post(route('dashboard.pengurus.store'), [
+            'name' => 'Bukan Koang',
+            'email' => 'bukan.koang@fktp.sch.id',
+            'divisi' => 'Inti',
+            'jabatan' => 'Koordinator Angkatan (Koang)',
+            'jurusan' => 'Rekayasa Perangkat Lunak (RPL)',
+            'angkatan_sekolah' => 52,
+        ])
+        ->assertSessionHasErrors(['jabatan']);
+
+    // Diterima untuk Inti Angkatan 1 (@51)
+    $this->actingAs($admin)
+        ->post(route('dashboard.pengurus.store'), [
+            'name' => 'Koordinator Angkatan 1',
+            'email' => 'koang@fktp.sch.id',
+            'divisi' => 'Inti',
+            'jabatan' => 'Koordinator Angkatan (Koang)',
+            'jurusan' => 'Rekayasa Perangkat Lunak (RPL)',
+            'angkatan_sekolah' => 51,
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $koang = User::where('email', 'koang@fktp.sch.id')->firstOrFail();
+    expect($koang->anggotaProfile->jabatan)->toBe('Koordinator Angkatan (Koang)');
+    expect($koang->anggotaProfile->angkatan_fktp)->toBe(1);
+    expect($koang->anggotaProfile->angkatan_sekolah)->toBe(51);
+});
+
+test('dokumentasi dan kumpul rutin terfilter sejak tanggal masuk untuk anggota dan pengurus, sedangkan materi lama tetap terlihat', function () {
+    $admin = User::factory()->create(['role' => Role::Admin, 'created_at' => now()->subDays(30)]);
+    $mentor = User::factory()->create(['role' => Role::Mentor, 'created_at' => now()->subDays(1)]);
+    $anggota = makeMemberWithProfile(['role' => Role::Anggota, 'created_at' => now()->subDays(2)]);
+    $pengurus = makeMemberWithProfile(['role' => Role::Pengurus, 'created_at' => now()->subDays(2)]);
+
+    $kat = KategoriKegiatan::create([
+        'nama' => 'Kumpul Rutin',
+        'slug' => 'kumpul-rutin-uji',
+    ]);
+
+    $dokLama = DokumentasiKegiatan::create([
+        'uploader_id' => $admin->id,
+        'judul' => 'Dokumentasi Lama Sebelum Masuk',
+        'tipe' => 'foto',
+        'file_path' => '/storage/dokumentasi/lama.jpg',
+        'is_public' => true,
+    ]);
+    $dokLama->forceFill(['created_at' => now()->subDays(10)])->save();
+
+    $dokBaru = DokumentasiKegiatan::create([
+        'uploader_id' => $admin->id,
+        'judul' => 'Dokumentasi Baru Setelah Masuk',
+        'tipe' => 'foto',
+        'file_path' => '/storage/dokumentasi/baru.jpg',
+        'is_public' => true,
+    ]);
+    $dokBaru->forceFill(['created_at' => now()->subDay()])->save();
+
+    $kumpulLama = Kegiatan::create([
+        'nama_kegiatan' => 'Kumpul Rutin Lama',
+        'slug' => 'kumpul-rutin-lama',
+        'kategori_id' => $kat->id,
+        'deskripsi' => 'Pertemuan lama sebelum bergabung.',
+        'lokasi' => 'Lab SIJA',
+        'tipe_lokasi' => 'offline',
+        'tanggal_mulai' => now()->subDays(10)->toDateString(),
+        'waktu_mulai' => '15:00',
+        'waktu_selesai' => '17:00',
+        'is_public' => true,
+        'status' => StatusKegiatan::Selesai,
+    ]);
+    $kumpulLama->forceFill(['created_at' => now()->subDays(10)])->save();
+
+    $kumpulBaru = Kegiatan::create([
+        'nama_kegiatan' => 'Kumpul Rutin Baru',
+        'slug' => 'kumpul-rutin-baru',
+        'kategori_id' => $kat->id,
+        'deskripsi' => 'Pertemuan baru setelah bergabung.',
+        'lokasi' => 'Lab SIJA',
+        'tipe_lokasi' => 'offline',
+        'tanggal_mulai' => now()->addDays(2)->toDateString(),
+        'waktu_mulai' => '15:00',
+        'waktu_selesai' => '17:00',
+        'is_public' => true,
+        'status' => StatusKegiatan::Direncanakan,
+    ]);
+    $kumpulBaru->forceFill(['created_at' => now()->subDay()])->save();
+
+    $materiLama = MateriKegiatan::create([
+        'uploader_id' => $admin->id,
+        'judul' => 'Draft Materi Lama',
+        'slug' => 'draft-materi-lama',
+        'kategori' => 'Modul Praktikum',
+        'deskripsi' => 'Draft lama yang tetap bisa dilihat pengurus.',
+        'file_path' => '/storage/materi/lama.pdf',
+    ]);
+    $materiLama->forceFill(['created_at' => now()->subDays(10)])->save();
+
+    // Anggota & Pengurus hanya melihat dokumentasi & kumpul rutin sejak tanggal masuk
+    foreach ([$anggota, $pengurus] as $member) {
+        $dokTitles = collect($this->actingAs($member)->get(route('dashboard.dokumentasi'))->viewData('page')['props']['dokumentasiList']['data'])->pluck('judul')->all();
+        expect($dokTitles)->toContain('Dokumentasi Baru Setelah Masuk')
+            ->not->toContain('Dokumentasi Lama Sebelum Masuk');
+
+        $kumpulTitles = collect($this->actingAs($member)->get(route('dashboard.kumpul-rutin'))->viewData('page')['props']['kumpulRutinList'])->pluck('nama_kegiatan')->all();
+        expect($kumpulTitles)->toContain('Kumpul Rutin Baru')
+            ->not->toContain('Kumpul Rutin Lama');
+    }
+
+    // Pengurus tetap bisa melihat draft materi lama
+    $materiProp = $this->actingAs($pengurus)->get(route('dashboard.materi'))->viewData('page')['props']['materiList'];
+    $materiTitles = collect($materiProp['data'] ?? $materiProp)->pluck('judul')->all();
+    expect($materiTitles)->toContain('Draft Materi Lama');
+
+    // Mentor & Admin tetap melihat dokumentasi & kumpul rutin lama
+    foreach ([$mentor, $admin] as $privileged) {
+        $dokTitles = collect($this->actingAs($privileged)->get(route('dashboard.dokumentasi'))->viewData('page')['props']['dokumentasiList']['data'])->pluck('judul')->all();
+        expect($dokTitles)->toContain('Dokumentasi Lama Sebelum Masuk', 'Dokumentasi Baru Setelah Masuk');
+    }
+});
+
+test('mentor dapat memperbarui profil dan foto sendiri serta tampil di halaman publik mentor', function () {
+    Storage::fake('public');
+
+    $mentor = User::factory()->create([
+        'name' => 'Pak Hendra',
+        'role' => Role::Mentor,
+    ]);
+
+    $foto = UploadedFile::fake()->image('mentor-hendra.jpg', 400, 500)->size(400);
+
+    $this->actingAs($mentor)
+        ->post(route('mentor.profil.update'), [
+            'name' => 'Hendra Wijaya, S.Kom.',
+            'no_hp' => '081234560000',
+            'jabatan' => 'Pembina Utama',
+            'bio' => 'Pembina dan mentor bidang jaringan serta cloud computing.',
+            'keahlian' => 'Networking, Cloud, Cybersecurity',
+            'foto' => $foto,
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $mentor->refresh()->load('anggotaProfile');
+    expect($mentor->name)->toBe('Hendra Wijaya, S.Kom.');
+    expect($mentor->avatar_url)->not->toBeNull();
+    expect($mentor->anggotaProfile->jabatan)->toBe('Pembina Utama');
+
+    // Halaman publik /mentor dapat diakses tamu dan hanya membawa profil singkat
+    $response = $this->get(route('mentor.publik'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Public/Mentor/Index')
+            ->has('mentors', 1)
+            ->where('mentors.0.name', 'Hendra Wijaya, S.Kom.')
+            ->where('mentors.0.jabatan', 'Pembina Utama')
+        );
+
+    $mentorData = $response->viewData('page')['props']['mentors'][0];
+    expect($mentorData)->not->toHaveKey('tanggal_lahir');
+    expect($mentorData)->not->toHaveKey('portofolios');
+});
+
+test('pencarian cepat publik tidak membocorkan data privat anggota, berita internal, atau draft', function () {
+    $admin = User::factory()->create(['role' => Role::Admin]);
+    $publicMember = makeMemberWithProfile(
+        ['name' => 'Rizky Teknologi', 'email' => 'rizky.rahasia@example.com', 'no_hp' => '081234560999'],
+        ['onboarding_completed' => true, 'tanggal_lahir' => '2009-07-07', 'keahlian' => 'Laravel, Robotika, IoT'],
+    );
+    makeMemberWithProfile(
+        ['name' => 'Rizky Belum Lengkap'],
+        ['onboarding_completed' => false],
+    );
+
+    $kat = KategoriBerita::create([
+        'nama' => 'Teknologi',
+        'slug' => 'teknologi-uji',
+        'warna_badge' => '#1E3A8A',
+    ]);
+
+    Berita::create([
+        'penulis_id' => $admin->id,
+        'kategori_id' => $kat->id,
+        'judul' => 'Rizky Juara Robotika',
+        'slug' => 'rizky-juara-robotika',
+        'ringkasan' => 'Berita publik terbit.',
+        'konten' => 'Konten berita publik.',
+        'gambar_utama' => 'https://example.com/pub.jpg',
+        'estimasi_baca' => '2 Menit',
+        'is_published' => true,
+        'published_at' => now(),
+        'target_audiens' => 'publik',
+    ]);
+
+    Berita::create([
+        'penulis_id' => $admin->id,
+        'kategori_id' => $kat->id,
+        'judul' => 'Rizky Internal Rahasia',
+        'slug' => 'rizky-internal-rahasia',
+        'ringkasan' => 'Pengumuman khusus pengurus.',
+        'konten' => 'Konten internal.',
+        'gambar_utama' => 'https://example.com/int.jpg',
+        'estimasi_baca' => '1 Menit',
+        'is_published' => true,
+        'published_at' => now(),
+        'target_audiens' => 'pengurus',
+    ]);
+
+    $response = $this->getJson(route('pencarian.cepat', ['q' => 'Rizky']))
+        ->assertOk();
+
+    $data = $response->json();
+
+    expect(collect($data['anggota'])->pluck('name')->all())
+        ->toContain($publicMember->name)
+        ->not->toContain('Rizky Belum Lengkap');
+
+    expect($data['anggota'][0])->not->toHaveKey('tanggal_lahir');
+    expect($data['anggota'][0])->not->toHaveKey('email');
+    expect($data['anggota'][0])->not->toHaveKey('no_hp');
+
+    expect(collect($data['berita'])->pluck('judul')->all())
+        ->toContain('Rizky Juara Robotika')
+        ->not->toContain('Rizky Internal Rahasia');
+});
+
+test('pengurus lengser dan admin dapat mengunggah portofolio video maks 1 menit atau tautan, sementara video > 60 detik ditolak', function () {
+    Storage::fake('local');
+
+    $demisioner = makeMemberWithProfile(['role' => Role::Pengurus], ['status' => 'lengser']);
+    $admin = User::factory()->create(['role' => Role::Admin]);
+
+    $videoFile = UploadedFile::fake()->create('demo-proyek.mp4', 1024, 'video/mp4');
+
+    // Video > 60 detik ditolak
+    $this->actingAs($demisioner)
+        ->post(route('profil.portofolio.store', $demisioner->id), [
+            'judul' => 'Video Terlalu Panjang',
+            'deskripsi' => 'Video demo proyek berdurasi lebih dari satu menit.',
+            'kategori' => 'Video Demo',
+            'file_portofolio' => $videoFile,
+            'video_duration' => 75,
+        ])
+        ->assertSessionHasErrors(['video_duration']);
+
+    // Pengurus lengser mengunggah video <= 60 detik berhasil
+    $this->actingAs($demisioner)
+        ->post(route('profil.portofolio.store', $demisioner->id), [
+            'judul' => 'Demo Robot Line Follower',
+            'deskripsi' => 'Cuplikan demo robot line follower berdurasi 45 detik.',
+            'kategori' => 'Robotika',
+            'file_portofolio' => $videoFile,
+            'video_duration' => 45,
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    // Admin membantu upload portofolio berbasis tautan untuk anggota/pengurus lain berhasil
+    $this->actingAs($admin)
+        ->post(route('profil.portofolio.store', $demisioner->id), [
+            'judul' => 'Repositori GitHub FKTP',
+            'deskripsi' => 'Portofolio proyek web yang dibantu unggah oleh Admin.',
+            'kategori' => 'Web',
+            'tautan_eksternal' => 'https://github.com/fktp/demo',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect(Portofolio::where('user_id', $demisioner->id)->count())->toBe(2);
 });

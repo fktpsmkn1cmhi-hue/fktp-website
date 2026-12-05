@@ -21,6 +21,7 @@ class PendaftaranCalonAnggota extends Model
         'email',
         'kelas',
         'jurusan',
+        'angkatan_sekolah',
         'alasan_gabung',
         'username_otomatis',
         'password_otomatis',

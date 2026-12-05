@@ -17,13 +17,14 @@ class DokumentasiDashboardController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
+        $userRole = is_string($user->role) ? $user->role : $user->role->value;
+        $restrictToJoinDate = in_array($userRole, ['anggota', 'pengurus'], true);
         $showTrash = $request->boolean('trash');
 
-        $dokumentasiList = DokumentasiKegiatan::with(['kegiatan', 'uploader'])
-            ->latest()
-            ->paginate(12)
-            ->withQueryString();
         $query = DokumentasiKegiatan::with(['kegiatan', 'uploader']);
+        if ($restrictToJoinDate && $user->created_at) {
+            $query->where('created_at', '>=', $user->created_at);
+        }
 
         if ($showTrash) {
             $dokumentasiList = $query->onlyTrashed()->latest('deleted_at')->paginate(12)->withQueryString();
@@ -31,18 +32,22 @@ class DokumentasiDashboardController extends Controller
             $dokumentasiList = $query->latest()->paginate(12)->withQueryString();
         }
 
-        $trashCount = DokumentasiKegiatan::onlyTrashed()->count();
+        $trashCount = DokumentasiKegiatan::onlyTrashed()
+            ->when($restrictToJoinDate && $user->created_at, fn ($q) => $q->where('created_at', '>=', $user->created_at))
+            ->count();
+
+        $baseStatsQuery = DokumentasiKegiatan::query()
+            ->when($restrictToJoinDate && $user->created_at, fn ($q) => $q->where('created_at', '>=', $user->created_at));
 
         $stats = [
-            'total' => DokumentasiKegiatan::count(),
-            'foto' => DokumentasiKegiatan::where('tipe', 'foto')->count(),
-            'video' => DokumentasiKegiatan::where('tipe', 'video')->count(),
-            'kegiatan_terdokumentasi' => DokumentasiKegiatan::distinct('kegiatan_id')->count('kegiatan_id'),
+            'total' => (clone $baseStatsQuery)->count(),
+            'foto' => (clone $baseStatsQuery)->where('tipe', 'foto')->count(),
+            'video' => (clone $baseStatsQuery)->where('tipe', 'video')->count(),
+            'kegiatan_terdokumentasi' => (clone $baseStatsQuery)->distinct('kegiatan_id')->count('kegiatan_id'),
         ];
 
         $kegiatanList = Kegiatan::select('id', 'nama_kegiatan')->get();
 
-        $userRole = is_string($user->role) ? $user->role : $user->role->value;
         $canUpload = in_array($userRole, ['admin', 'pengurus', 'mentor']);
 
         return Inertia::render('Dashboard/Dokumentasi/Index', [

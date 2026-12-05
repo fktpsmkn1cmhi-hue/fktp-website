@@ -1,4 +1,4 @@
-import { useState, useEffect, FormEvent } from 'react';
+import { useState, useEffect, useRef, FormEvent } from 'react';
 import { Head, Link, router, usePage, useForm } from '@inertiajs/react';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import PasswordInput from '@/Components/PasswordInput';
@@ -45,6 +45,7 @@ interface UserItem {
     username?: string | null;
     email: string;
     no_hp?: string | null;
+    avatar_url?: string | null;
     role: string | { value: string };
     created_at: string;
     deleted_at?: string | null;
@@ -186,7 +187,24 @@ export default function AnggotaIndex({
     const [showImportModal, setShowImportModal] = useState(false);
     const [editingItem, setEditingItem] = useState<UserItem | null>(null);
 
-    const createForm = useForm({
+    const [createPhotoPreview, setCreatePhotoPreview] = useState<string | null>(null);
+    const [editPhotoPreview, setEditPhotoPreview] = useState<string | null>(null);
+    const createPhotoRef = useRef<HTMLInputElement>(null);
+    const editPhotoRef = useRef<HTMLInputElement>(null);
+
+    const createForm = useForm<{
+        name: string;
+        email: string;
+        username: string;
+        no_hp: string;
+        angkatan_fktp: string;
+        angkatan_sekolah: string;
+        kelas: string;
+        jurusan: string;
+        tahun_kelulusan: string;
+        password: string;
+        foto: File | null;
+    }>({
         name: '',
         email: '',
         username: '',
@@ -197,9 +215,22 @@ export default function AnggotaIndex({
         jurusan: defaultJurusanLabel,
         tahun_kelulusan: computeKelulusanByJurusan(defaultJurusanLabel),
         password: '',
+        foto: null,
     });
 
-    const editForm = useForm({
+    const editForm = useForm<{
+        name: string;
+        email: string;
+        no_hp: string;
+        angkatan_fktp: string;
+        angkatan_sekolah: string;
+        kelas: string;
+        jurusan: string;
+        tahun_kelulusan: string;
+        password: string;
+        foto: File | null;
+        hapus_foto: boolean;
+    }>({
         name: '',
         email: '',
         no_hp: '',
@@ -209,6 +240,8 @@ export default function AnggotaIndex({
         jurusan: defaultJurusanLabel,
         tahun_kelulusan: computeKelulusanByJurusan(defaultJurusanLabel),
         password: '',
+        foto: null,
+        hapus_foto: false,
     });
 
     const importForm = useForm<{ file: File | null }>({
@@ -218,9 +251,12 @@ export default function AnggotaIndex({
     const handleCreateSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         createForm.post(route('dashboard.anggota.store'), {
+            forceFormData: true,
             onSuccess: () => {
                 setShowCreateModal(false);
                 createForm.reset();
+                setCreatePhotoPreview(null);
+                if (createPhotoRef.current) createPhotoRef.current.value = '';
             },
         });
     };
@@ -251,7 +287,11 @@ export default function AnggotaIndex({
                 ? String(user.anggota_profile.tahun_kelulusan)
                 : computeKelulusanByJurusan(currentJurusan),
             password: '',
+            foto: null,
+            hapus_foto: false,
         });
+        setEditPhotoPreview(user.avatar_url || null);
+        if (editPhotoRef.current) editPhotoRef.current.value = '';
         setShowEditModal(true);
     };
 
@@ -260,9 +300,12 @@ export default function AnggotaIndex({
         if (!editingItem) return;
 
         editForm.post(route('dashboard.anggota.update', editingItem.id), {
+            forceFormData: true,
             onSuccess: () => {
                 setShowEditModal(false);
                 setEditingItem(null);
+                setEditPhotoPreview(null);
+                if (editPhotoRef.current) editPhotoRef.current.value = '';
             },
         });
     };
@@ -824,9 +867,17 @@ export default function AnggotaIndex({
                                                 </td>
                                                 <td className="py-4 pl-2">
                                                     <div className="flex items-center gap-3">
-                                                        <div className="w-10 h-10 rounded-full bg-blue-100 text-[#0054d6] font-bold flex items-center justify-center text-sm shrink-0">
-                                                            {item.name.charAt(0).toUpperCase()}
-                                                        </div>
+                                                        {item.avatar_url ? (
+                                                            <img
+                                                                src={item.avatar_url}
+                                                                alt={item.name}
+                                                                className="w-10 h-10 rounded-full object-cover object-top border border-[var(--border)] shrink-0"
+                                                            />
+                                                        ) : (
+                                                            <div className="w-10 h-10 rounded-full bg-blue-100 text-[#0054d6] font-bold flex items-center justify-center text-sm shrink-0">
+                                                                {item.name.charAt(0).toUpperCase()}
+                                                            </div>
+                                                        )}
                                                         <div className="font-bold text-slate-800 text-sm">{item.name}</div>
                                                     </div>
                                                 </td>
@@ -948,6 +999,54 @@ export default function AnggotaIndex({
                         </div>
 
                         <form onSubmit={handleCreateSubmit} className="mt-5 flex flex-col gap-4">
+                            {/* Foto Profil Anggota */}
+                            <div className="p-3.5 rounded-xl bg-[var(--surface-alt)] border border-[var(--border)]">
+                                <label className="block text-xs font-bold uppercase mb-2 text-[var(--text)]">
+                                    Foto Profil Anggota (Opsional)
+                                </label>
+                                <div className="flex items-center gap-4">
+                                    <div className="w-16 h-20 rounded-lg border border-[var(--border)] bg-[var(--bg)] overflow-hidden flex items-center justify-center shrink-0">
+                                        {createPhotoPreview ? (
+                                            <img src={createPhotoPreview} alt="Preview Foto" className="w-full h-full object-cover object-top" />
+                                        ) : (
+                                            <span className="text-[10px] text-[var(--text-secondary)] text-center px-1">Belum ada foto</span>
+                                        )}
+                                    </div>
+                                    <div className="flex-1 min-w-0 space-y-1.5">
+                                        <input
+                                            ref={createPhotoRef}
+                                            type="file"
+                                            accept="image/jpeg,image/png,image/webp"
+                                            onChange={(e) => {
+                                                const f = e.target.files?.[0] || null;
+                                                createForm.setData('foto', f);
+                                                setCreatePhotoPreview(f ? URL.createObjectURL(f) : null);
+                                            }}
+                                            className="w-full text-xs text-[var(--text-secondary)] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-[var(--border)] file:text-xs file:font-semibold file:bg-[var(--bg)] file:text-[var(--text)] cursor-pointer"
+                                        />
+                                        <div className="flex items-center justify-between gap-2">
+                                            <p className="text-[11px] text-[var(--text-secondary)]">JPG, PNG, WEBP. Maks 5 MB.</p>
+                                            {createPhotoPreview && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        createForm.setData('foto', null);
+                                                        setCreatePhotoPreview(null);
+                                                        if (createPhotoRef.current) createPhotoRef.current.value = '';
+                                                    }}
+                                                    className="text-[11px] font-semibold text-red-500 hover:underline shrink-0"
+                                                >
+                                                    Hapus Foto
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                                {createForm.errors.foto && (
+                                    <p className="text-xs text-red-500 mt-1">{createForm.errors.foto}</p>
+                                )}
+                            </div>
+
                             <div>
                                 <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
                                     Nama Lengkap <span className="text-red-500">*</span>
@@ -1164,6 +1263,54 @@ export default function AnggotaIndex({
                         </div>
 
                         <form onSubmit={handleEditSubmit} className="mt-5 flex flex-col gap-4">
+                            {/* Foto Profil Anggota */}
+                            <div className="p-3.5 rounded-xl bg-[var(--surface-alt)] border border-[var(--border)]">
+                                <label className="block text-xs font-bold uppercase mb-2 text-[var(--text)]">
+                                    Foto Profil Anggota
+                                </label>
+                                <div className="flex items-center gap-4">
+                                    <div className="w-16 h-20 rounded-lg border border-[var(--border)] bg-[var(--bg)] overflow-hidden flex items-center justify-center shrink-0">
+                                        {editPhotoPreview ? (
+                                            <img src={editPhotoPreview} alt="Preview Foto" className="w-full h-full object-cover object-top" />
+                                        ) : (
+                                            <span className="text-[10px] text-[var(--text-secondary)] text-center px-1">Belum ada foto</span>
+                                        )}
+                                    </div>
+                                    <div className="flex-1 min-w-0 space-y-1.5">
+                                        <input
+                                            ref={editPhotoRef}
+                                            type="file"
+                                            accept="image/jpeg,image/png,image/webp"
+                                            onChange={(e) => {
+                                                const f = e.target.files?.[0] || null;
+                                                editForm.setData((prev) => ({ ...prev, foto: f, hapus_foto: false }));
+                                                setEditPhotoPreview(f ? URL.createObjectURL(f) : editingItem?.avatar_url || null);
+                                            }}
+                                            className="w-full text-xs text-[var(--text-secondary)] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-[var(--border)] file:text-xs file:font-semibold file:bg-[var(--bg)] file:text-[var(--text)] cursor-pointer"
+                                        />
+                                        <div className="flex items-center justify-between gap-2">
+                                            <p className="text-[11px] text-[var(--text-secondary)]">Unggah gambar baru untuk mengganti foto (maks 5 MB).</p>
+                                            {editPhotoPreview && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        editForm.setData((prev) => ({ ...prev, foto: null, hapus_foto: true }));
+                                                        setEditPhotoPreview(null);
+                                                        if (editPhotoRef.current) editPhotoRef.current.value = '';
+                                                    }}
+                                                    className="text-[11px] font-semibold text-red-500 hover:underline shrink-0"
+                                                >
+                                                    Hapus Foto
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                                {editForm.errors.foto && (
+                                    <p className="text-xs text-red-500 mt-1">{editForm.errors.foto}</p>
+                                )}
+                            </div>
+
                             <div>
                                 <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
                                     Nama Lengkap <span className="text-red-500">*</span>

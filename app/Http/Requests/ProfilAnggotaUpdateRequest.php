@@ -16,7 +16,9 @@ class ProfilAnggotaUpdateRequest extends FormRequest
     {
         $targetUser = $this->route('user');
 
-        return $this->user() !== null && $targetUser !== null && $this->user()->id === $targetUser->id;
+        return $this->user() !== null
+            && $targetUser !== null
+            && ($this->user()->id === $targetUser->id || $this->user()->isAdmin());
     }
 
     /**
@@ -25,17 +27,23 @@ class ProfilAnggotaUpdateRequest extends FormRequest
     public function rules(): array
     {
         $validAngkatanIds = Angkatan::options()->pluck('id')->all();
+        $isAdmin = $this->user()?->isAdmin() ?? false;
 
         return [
             'name' => ['required', 'string', 'min:3', 'max:120'],
             'no_hp' => ['nullable', 'string', 'regex:/^(\+62|62|0)8[0-9]{7,12}$/'],
             'kelas' => ['required', 'string', 'max:50'],
             'jurusan' => ['required', 'string', 'max:100'],
-            'jabatan' => ['required', 'string', 'max:100'],
-            'tanggal_lahir' => ['required', 'date', 'before_or_equal:today'],
+            'jabatan' => [$isAdmin ? 'required' : 'nullable', 'string', 'max:100'],
+            'status' => ['nullable', 'string', Rule::in(['aktif', 'pasif', 'lengser'])],
+            'tanggal_lahir' => [$isAdmin ? 'nullable' : 'required', 'date', 'before_or_equal:today'],
             'divisi' => ['nullable', 'string', Rule::in(self::VALID_DIVISI)],
-            'angkatan_id' => ['required', 'integer', Rule::in($validAngkatanIds)],
+            'angkatan_id' => [$isAdmin ? 'required' : 'nullable', 'integer', Rule::in($validAngkatanIds)],
             'tahun_kelulusan' => ['nullable', 'integer', 'min:2026', 'max:2110'],
+            'bio' => ['nullable', 'string', 'max:1500'],
+            'pengalaman' => ['nullable', 'string', 'max:3000'],
+            'reason' => ['nullable', 'string', 'max:500'],
+            'hapus_foto' => ['nullable', 'boolean'],
             'keahlian' => [
                 'required',
                 'string',

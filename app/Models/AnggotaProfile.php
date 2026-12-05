@@ -40,7 +40,9 @@ class AnggotaProfile extends Model
         'divisi',
         'minat_bakat',
         'bio',
+        'pengalaman',
         'keahlian',
+        'onboarding_completed',
     ];
 
     protected function casts(): array
@@ -51,6 +53,7 @@ class AnggotaProfile extends Model
             'angkatan_sekolah' => 'integer',
             'tahun_angkatan' => 'integer',
             'tahun_kelulusan' => 'integer',
+            'onboarding_completed' => 'boolean',
         ];
     }
 
