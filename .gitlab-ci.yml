@@ -1,0 +1,25 @@
+stages:
+  - deploy
+
+deploy_to_server:
+  stage: deploy
+  image: alpine:latest
+  before_script:
+    - apk update && apk add --no-cache openssh-client sshpass
+    - mkdir -p ~/.ssh
+    - echo -e "Host *\n\tStrictHostKeyChecking no\n" > ~/.ssh/config
+  script:
+    - |-
+      sshpass -p "$SSH_PASSWORD" ssh $SSH_USER@$SSH_HOST "
+        cd /var/www/html/fktp && 
+        git pull origin main && 
+        composer install --no-dev --optimize-autoloader && 
+        npm install --legacy-peer-deps && 
+        npm run build && 
+        php artisan migrate --force && 
+        php artisan config:cache && 
+        php artisan route:cache && 
+        php artisan view:cache
+      "
+  only:
+    - main

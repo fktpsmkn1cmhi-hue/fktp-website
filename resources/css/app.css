@@ -1,0 +1,243 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+    --bg: #F4F7FF;
+    --surface: #FFFFFF;
+    --surface-alt: #ECF1FC;
+    --border: #DCE3F5;
+    --text: #0A1128;
+    --text-secondary: #4A5578;
+    --block-navy: #0A1128;
+    --block-cobalt: #1E3A8A;
+    --btn-primary: #1E3A8A;
+    --btn-primary-hover: #0A1128;
+    --btn-primary-text: #FFFFFF;
+    --accent: #047857;
+    --accent-on-blue: #39FF88;
+    color-scheme: light;
+}
+
+html.dark {
+    --bg: #070D1F;
+    --surface: #0E1733;
+    --surface-alt: #131F42;
+    --border: #1F2B52;
+    --text: #EDF1FA;
+    --text-secondary: #98A4C4;
+    --block-navy: #070D1F;
+    --block-cobalt: #0E1733;
+    --btn-primary: #39FF88;
+    --btn-primary-hover: #2ce678;
+    --btn-primary-text: #070D1F;
+    --accent: #39FF88;
+    --accent-on-blue: #39FF88;
+    color-scheme: dark;
+}
+
+@layer base {
+    html {
+        scroll-behavior: smooth;
+        font-family: 'Manrope', system-ui, sans-serif;
+    }
+
+    body {
+        background-color: var(--bg);
+        color: var(--text);
+        font-family: 'Manrope', system-ui, sans-serif;
+        font-size: 16px;
+        line-height: 1.7;
+        overscroll-behavior: none;
+        transition: background-color 280ms ease, color 280ms ease, border-color 280ms ease;
+    }
+
+    h1, h2, h3, .font-editorial {
+        font-family: 'Cormorant Garamond', Georgia, serif;
+        font-weight: 600;
+    }
+
+    /* Hide standard scrollbars where requested */
+    .no-scrollbar::-webkit-scrollbar {
+        display: none;
+    }
+    .no-scrollbar {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+    }
+
+    /* Accessible keyboard focus ring */
+    a:focus-visible,
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible {
+        outline: 2px solid var(--btn-primary);
+        outline-offset: 2px;
+    }
+}
+
+@layer components {
+    .label-mono,
+    .label-editorial {
+        font-family: 'Manrope', system-ui, sans-serif;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+    }
+
+    .editorial-card {
+        background-color: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        transition: border-color 240ms ease, background-color 240ms ease, transform 240ms ease;
+    }
+
+    .editorial-card:hover {
+        border-color: var(--btn-primary);
+    }
+
+    .editorial-btn-primary {
+        background-color: var(--btn-primary);
+        color: var(--btn-primary-text);
+        border: 1px solid var(--btn-primary);
+        border-radius: 4px;
+        transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease, transform 220ms ease;
+    }
+
+    .editorial-btn-primary:hover {
+        background-color: var(--btn-primary-hover);
+        border-color: var(--btn-primary-hover);
+    }
+
+    .editorial-btn-secondary {
+        background-color: var(--surface);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease;
+    }
+
+    .editorial-btn-secondary:hover {
+        border-color: var(--btn-primary);
+        color: var(--btn-primary);
+    }
+}
+
+.material-symbols-outlined {
+    font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+    vertical-align: middle;
+}
+
+.material-symbols-outlined.fill {
+    font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+}
+
+/* Smooth transitions across theme-aware surfaces */
+header, nav, aside, main, section, article, footer, input, select, textarea, button {
+    transition-property: background-color, border-color, color;
+    transition-duration: 240ms;
+    transition-timing-function: ease;
+}
+
+/* ==========================================================================
+   DARK MODE HARMONIZATION FOR INTERNAL DASHBOARD & LEGACY UTILITY CLASSES
+   ========================================================================== */
+
+html.dark body {
+    background-color: var(--bg) !important;
+    color: var(--text) !important;
+}
+
+html.dark .bg-white,
+html.dark .bg-\[\#f1f6fd\],
+html.dark .bg-\[\#eef4fc\] {
+    background-color: var(--surface) !important;
+    color: var(--text);
+}
+
+html.dark .bg-slate-50,
+html.dark .bg-gray-50 {
+    background-color: var(--bg) !important;
+}
+
+html.dark .bg-slate-100,
+html.dark .bg-gray-100 {
+    background-color: var(--surface-alt) !important;
+    color: var(--text) !important;
+}
+
+html.dark .text-slate-900,
+html.dark .text-slate-800,
+html.dark .text-gray-900,
+html.dark .text-gray-800 {
+    color: var(--text) !important;
+}
+
+html.dark .text-slate-700,
+html.dark .text-slate-600,
+html.dark .text-slate-500,
+html.dark .text-gray-600,
+html.dark .text-gray-500 {
+    color: var(--text-secondary) !important;
+}
+
+html.dark .border-slate-100,
+html.dark .border-slate-200,
+html.dark .border-gray-100,
+html.dark .border-gray-200,
+html.dark .border-blue-100,
+html.dark .border-outline-variant {
+    border-color: var(--border) !important;
+}
+
+html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not([type="file"]),
+html.dark select,
+html.dark textarea {
+    background-color: var(--bg) !important;
+    color: var(--text) !important;
+    border-color: var(--border) !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+    color: var(--text-secondary) !important;
+}
+
+html.dark .bg-blue-50,
+html.dark .bg-blue-100 {
+    background-color: rgba(57, 255, 136, 0.1) !important;
+    color: var(--accent) !important;
+    border-color: var(--border) !important;
+}
+
+html.dark .bg-emerald-50 {
+    background-color: rgba(57, 255, 136, 0.12) !important;
+    color: #39FF88 !important;
+}
+
+html.dark .bg-amber-50 {
+    background-color: rgba(245, 158, 11, 0.14) !important;
+    color: #fcd34d !important;
+}
+
+html.dark .bg-red-50 {
+    background-color: rgba(239, 68, 68, 0.14) !important;
+    color: #fca5a5 !important;
+}
+
+/* Respect prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
