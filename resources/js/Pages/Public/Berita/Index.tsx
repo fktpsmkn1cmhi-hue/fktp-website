@@ -158,10 +158,10 @@ export default function BeritaIndex({
                                     <select
                                         value={periode}
                                         onChange={handlePeriodeChange}
-                                        aria-label="Filter Periode"
+                                        aria-label="Filter Waktu"
                                         className="w-full pl-10 pr-9 py-3 bg-[var(--surface)] rounded-[4px] border border-[var(--border)] font-mono text-xs uppercase tracking-[0.08em] text-[var(--text)] focus:outline-none focus:border-[var(--btn-primary)] appearance-none cursor-pointer"
                                     >
-                                        <option value="all">Semua Periode</option>
+                                        <option value="all">Semua Waktu</option>
                                         <option value="2025-mei">Mei 2025</option>
                                         <option value="2025-apr">April 2025</option>
                                         <option value="2025-mar">Maret 2025</option>

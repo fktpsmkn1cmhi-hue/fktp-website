@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\TracksDeletedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -11,7 +12,12 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Berita extends Model
 {
-    use HasFactory, SoftDeletes;
+    use HasFactory, SoftDeletes, TracksDeletedBy;
+
+    protected function trashLegacyOwnerColumn(): ?string
+    {
+        return 'penulis_id';
+    }
 
     public const TARGET_AUDIENS_LABELS = [
         'publik' => 'Publik (Website Umum)',

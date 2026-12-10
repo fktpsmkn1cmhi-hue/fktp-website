@@ -16,9 +16,6 @@ class AnggotaKatalogController extends Controller
 {
     public function index(Request $request): Response
     {
-        $viewer = $request->user();
-        $viewerCanViewProtected = $viewer !== null && $viewer->isVerifiedByAdmin();
-
         $search = trim((string) $request->query('search', ''));
         $statusFilter = trim((string) $request->query('status', ''));
         $angkatanFilter = trim((string) $request->query('angkatan', ''));
@@ -99,11 +96,13 @@ class AnggotaKatalogController extends Controller
             default => $query->latest(),
         };
 
-        $members = $query->paginate(12)->withQueryString()->through(function (User $u) use ($viewer, $viewerCanViewProtected): array {
+        $viewer = $request->user();
+        $isLoggedIn = $viewer !== null;
+
+        $members = $query->paginate(12)->withQueryString()->through(function (User $u) use ($viewer, $isLoggedIn): array {
             $profile = $u->anggotaProfile;
             $roleVal = is_string($u->role) ? $u->role : $u->role->value;
-            $isOwner = $viewer !== null && $viewer->id === $u->id;
-            $canViewProtected = $isOwner || $viewerCanViewProtected;
+            $isOwnerOrAdmin = $viewer !== null && ($viewer->id === $u->id || $viewer->isAdmin());
 
             $isDemisioner = ($profile?->status ?? 'aktif') === 'lengser';
             $isPengurus = $roleVal === Role::Pengurus->value || ($roleVal === Role::Admin->value && $profile !== null);
@@ -117,6 +116,28 @@ class AnggotaKatalogController extends Controller
                 : ($profile?->angkatan_sekolah
                     ? Angkatan::formatLabel($profile?->angkatan_fktp, $profile?->angkatan_sekolah)
                     : ($profile?->angkatan ?: '-'));
+
+            $hasEmailKontak = (bool) ($profile?->tampilkan_email ?? true) && ! empty($profile?->email_kontak ?: $u->email);
+
+            // TAMU (belum login): HANYA data dasar — foto, nama, jabatan, angkatan, ikon email (tanpa alamat), jumlah portofolio.
+            // Kelas, jurusan, tanggal lahir, bio, keahlian, dan email kontak TIDAK PERNAH dikirim ke browser tamu.
+            if (! $isLoggedIn) {
+                return [
+                    'id' => $u->id,
+                    'name' => $u->name ?: '-',
+                    'avatar_url' => $u->avatar_url,
+                    'jabatan' => $jabatan,
+                    'divisi' => $divisi,
+                    'status_key' => $statusKey,
+                    'is_demisioner' => $isDemisioner,
+                    'angkatan' => $angkatanLabel,
+                    'has_email_kontak' => $hasEmailKontak,
+                    'portofolios_count' => $u->portofolios_count ?? 0,
+                    'requires_login' => true,
+                ];
+            }
+
+            $showTglLahir = $isOwnerOrAdmin || (bool) ($profile?->tampilkan_tanggal_lahir ?? true);
 
             return [
                 'id' => $u->id,
@@ -133,10 +154,12 @@ class AnggotaKatalogController extends Controller
                 'angkatan_fktp' => $profile?->angkatan_fktp,
                 'angkatan_sekolah' => $profile?->angkatan_sekolah,
                 'tahun_kelulusan' => $profile?->tahun_kelulusan,
-                'tanggal_lahir_label' => $profile?->formatted_tanggal_lahir ?? '-',
-                'can_view_detail' => $canViewProtected,
+                'tanggal_lahir_label' => $showTglLahir ? ($profile?->formatted_tanggal_lahir ?? '-') : null,
+                'has_email_kontak' => $hasEmailKontak,
+                'can_view_detail' => true,
                 'keahlian_list' => $profile?->keahlian_list ?? [],
                 'portofolios_count' => $u->portofolios_count ?? 0,
+                'requires_login' => false,
             ];
         });
 

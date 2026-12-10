@@ -1,6 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from '@inertiajs/react';
-import { ArrowLeft, ArrowRight, FileText, X } from '@/Components/Icons';
+import { ArrowLeft, ArrowRight, FileText, Mail, X } from '@/Components/Icons';
 
 export interface ProfilPopupMember {
     id?: number | null;
@@ -16,6 +16,8 @@ export interface ProfilPopupMember {
     tanggal_lahir_label?: string | null;
     tahun_kelulusan?: number | string | null;
     can_view_detail?: boolean;
+    has_email_kontak?: boolean;
+    requires_login?: boolean;
     keahlian_list?: string[];
     portofolios_count?: number;
 }
@@ -73,6 +75,46 @@ export default function ProfilPopupModal({
     currentIndex,
     totalCount,
 }: ProfilPopupModalProps) {
+    const [contactEmail, setContactEmail] = useState<string | null>(null);
+    const [contactLoading, setContactLoading] = useState(false);
+    const [contactError, setContactError] = useState<string | null>(null);
+
+    useEffect(() => {
+        setContactEmail(null);
+        setContactError(null);
+        setContactLoading(false);
+    }, [member?.id]);
+
+    const handleContactClick = async () => {
+        if (!member?.id) return;
+        if (contactEmail) {
+            window.location.href = `mailto:${contactEmail}`;
+            return;
+        }
+        setContactLoading(true);
+        setContactError(null);
+        try {
+            const res = await fetch(route('profil.kontak-email', member.id), {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+            });
+            if (!res.ok) {
+                const payload = await res.json().catch(() => ({}));
+                setContactError(payload.message || 'Email kontak tidak tersedia.');
+                return;
+            }
+            const data = await res.json();
+            if (data.email) {
+                setContactEmail(data.email);
+                window.location.href = `mailto:${data.email}`;
+            }
+        } catch {
+            setContactError('Gagal mengambil email kontak.');
+        } finally {
+            setContactLoading(false);
+        }
+    };
+
     useEffect(() => {
         if (!member) return;
 
@@ -181,10 +223,9 @@ export default function ProfilPopupModal({
                                         { label: 'Kelas', value: member.kelas || '-' },
                                         { label: 'Jurusan', value: member.jurusan || '-' },
                                         { label: 'Jabatan', value: member.jabatan || '-' },
-                                        {
-                                            label: 'Tanggal Lahir',
-                                            value: member.tanggal_lahir_label || '-',
-                                        },
+                                        ...(member.tanggal_lahir_label
+                                            ? [{ label: 'Tanggal Lahir', value: member.tanggal_lahir_label }]
+                                            : []),
                                         {
                                             label: 'Tahun Kelulusan',
                                             value: member.tahun_kelulusan ? String(member.tahun_kelulusan) : '-',
@@ -202,6 +243,35 @@ export default function ProfilPopupModal({
                                             </dd>
                                         </div>
                                     ))}
+                                    {member.has_email_kontak && member.id && (
+                                        <div className="px-3.5 py-2.5 grid grid-cols-12 gap-2 items-center text-sm">
+                                            <dt className="col-span-5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]">
+                                                Email Kontak
+                                            </dt>
+                                            <dd className="col-span-7 flex flex-wrap items-center gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={handleContactClick}
+                                                    disabled={contactLoading}
+                                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] border border-[var(--btn-primary)] bg-[var(--btn-primary)]/10 text-[var(--btn-primary)] hover:bg-[var(--btn-primary)] hover:text-[var(--btn-primary-text)] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                                                >
+                                                    <Mail size={13} />
+                                                    <span>{contactLoading ? 'Memuat...' : 'Hubungi'}</span>
+                                                </button>
+                                                {contactEmail && (
+                                                    <a
+                                                        href={`mailto:${contactEmail}`}
+                                                        className="text-xs text-[var(--text-secondary)] hover:underline break-all"
+                                                    >
+                                                        {contactEmail}
+                                                    </a>
+                                                )}
+                                                {contactError && (
+                                                    <span className="text-xs text-red-500">{contactError}</span>
+                                                )}
+                                            </dd>
+                                        </div>
+                                    )}
                                 </dl>
                             </div>
 

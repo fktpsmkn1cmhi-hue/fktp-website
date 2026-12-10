@@ -23,7 +23,7 @@ class AdminMentorController extends Controller
             ->withCount('kegiatanBinaan');
 
         if ($showTrash) {
-            $query->onlyTrashed()->latest('deleted_at');
+            $query->ownedTrash($request->user()->id)->latest('deleted_at');
         } else {
             $query->latest();
         }
@@ -38,7 +38,7 @@ class AdminMentorController extends Controller
         }
 
         $mentors = $query->paginate(10)->withQueryString();
-        $trashCount = User::onlyTrashed()->where('role', Role::Mentor)->count();
+        $trashCount = User::ownedTrash($request->user()->id)->where('role', Role::Mentor)->count();
 
         $stats = [
             'total_mentor' => User::where('role', Role::Mentor)->count(),
@@ -139,7 +139,7 @@ class AdminMentorController extends Controller
 
     public function restore(Request $request, int $id): RedirectResponse
     {
-        $mentor = User::onlyTrashed()->findOrFail($id);
+        $mentor = User::ownedTrash($request->user()->id)->findOrFail($id);
         $name = $mentor->name;
         $mentor->restore();
 
@@ -155,7 +155,7 @@ class AdminMentorController extends Controller
 
     public function forceDelete(Request $request, int $id): RedirectResponse
     {
-        $mentor = User::onlyTrashed()->findOrFail($id);
+        $mentor = User::ownedTrash($request->user()->id)->findOrFail($id);
         $name = $mentor->name;
         $mentor->forceDelete();
 

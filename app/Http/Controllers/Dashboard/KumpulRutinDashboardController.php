@@ -37,12 +37,12 @@ class KumpulRutinDashboardController extends Controller
         }
 
         if ($showTrash) {
-            $kumpulRutinList = $query->onlyTrashed()->latest('deleted_at')->get();
+            $kumpulRutinList = $query->ownedTrash($request->user()->id)->latest('deleted_at')->get();
         } else {
             $kumpulRutinList = $query->latest('tanggal_mulai')->get();
         }
 
-        $trashCount = Kegiatan::onlyTrashed()
+        $trashCount = Kegiatan::ownedTrash($request->user()->id)
             ->when($restrictToJoinDate && $user->created_at, fn ($q) => $q->where('created_at', '>=', $user->created_at))
             ->count();
 
@@ -179,7 +179,7 @@ class KumpulRutinDashboardController extends Controller
 
     public function restore(Request $request, int $id): RedirectResponse
     {
-        $kegiatan = Kegiatan::onlyTrashed()->findOrFail($id);
+        $kegiatan = Kegiatan::ownedTrash($request->user()->id)->findOrFail($id);
         $name = $kegiatan->nama_kegiatan;
         $kegiatan->restore();
 
@@ -195,7 +195,7 @@ class KumpulRutinDashboardController extends Controller
 
     public function forceDelete(Request $request, int $id): RedirectResponse
     {
-        $kegiatan = Kegiatan::onlyTrashed()->findOrFail($id);
+        $kegiatan = Kegiatan::ownedTrash($request->user()->id)->findOrFail($id);
         $name = $kegiatan->nama_kegiatan;
         $kegiatan->forceDelete();
 

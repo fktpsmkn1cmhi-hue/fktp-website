@@ -43,12 +43,12 @@ class KredensialMemberController extends Controller
         // Raw pendaftar query for backward compatibility with modals
         $query = PendaftaranCalonAnggota::query();
         if ($showTrash) {
-            $pendaftarList = $query->onlyTrashed()->latest('deleted_at')->get();
+            $pendaftarList = $query->ownedTrash($request->user()->id)->latest('deleted_at')->get();
         } else {
             $pendaftarList = $query->latest()->get();
         }
 
-        $trashCount = PendaftaranCalonAnggota::onlyTrashed()->count();
+        $trashCount = PendaftaranCalonAnggota::ownedTrash($request->user()->id)->count();
 
         $stats = [
             'total_akun' => User::whereIn('role', [Role::Anggota, Role::Pengurus, Role::Mentor])->count(),
@@ -289,7 +289,7 @@ class KredensialMemberController extends Controller
     {
         $this->checkAuthorized($request);
 
-        $pendaftaran = PendaftaranCalonAnggota::onlyTrashed()->findOrFail($id);
+        $pendaftaran = PendaftaranCalonAnggota::ownedTrash($request->user()->id)->findOrFail($id);
         $name = $pendaftaran->nama_lengkap;
         if ($pendaftaran->user_id) {
             $user = User::onlyTrashed()->find($pendaftaran->user_id);
@@ -311,7 +311,7 @@ class KredensialMemberController extends Controller
     {
         $this->checkAuthorized($request);
 
-        $pendaftaran = PendaftaranCalonAnggota::onlyTrashed()->findOrFail($id);
+        $pendaftaran = PendaftaranCalonAnggota::ownedTrash($request->user()->id)->findOrFail($id);
         $name = $pendaftaran->nama_lengkap;
         if ($pendaftaran->user_id) {
             $user = User::withTrashed()->find($pendaftaran->user_id);

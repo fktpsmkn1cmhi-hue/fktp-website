@@ -27,12 +27,12 @@ class MateriDashboardController extends Controller
         $query = MateriKegiatan::with(['kegiatan', 'uploader']);
 
         if ($showTrash) {
-            $materiList = $query->onlyTrashed()->latest('deleted_at')->get();
+            $materiList = $query->ownedTrash($request->user()->id)->latest('deleted_at')->get();
         } else {
             $materiList = $query->latest()->get();
         }
 
-        $trashCount = MateriKegiatan::onlyTrashed()->count();
+        $trashCount = MateriKegiatan::ownedTrash($request->user()->id)->count();
 
         $sampleMateri = [];
 
@@ -168,7 +168,7 @@ class MateriDashboardController extends Controller
             abort(403, 'Anda tidak memiliki izin untuk memulihkan materi.');
         }
 
-        $materi = MateriKegiatan::onlyTrashed()->findOrFail($id);
+        $materi = MateriKegiatan::ownedTrash($request->user()->id)->findOrFail($id);
         $judul = $materi->judul;
         $materi->restore();
 
@@ -189,7 +189,7 @@ class MateriDashboardController extends Controller
             abort(403, 'Anda tidak memiliki izin untuk menghapus permanen materi.');
         }
 
-        $materi = MateriKegiatan::onlyTrashed()->findOrFail($id);
+        $materi = MateriKegiatan::ownedTrash($request->user()->id)->findOrFail($id);
         $judul = $materi->judul;
         $materi->forceDelete();
 

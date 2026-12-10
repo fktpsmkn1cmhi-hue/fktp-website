@@ -19,11 +19,13 @@ export default function Navbar() {
     const isKontak = url.startsWith('/kontak');
 
     const [kegiatanOpen, setKegiatanOpen] = useState(false);
+    const [userMenuOpen, setUserMenuOpen] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [searchOpen, setSearchOpen] = useState(false);
     const [scrolled, setScrolled] = useState(false);
 
     const kegiatanRef = useRef<HTMLDivElement>(null);
+    const userMenuRef = useRef<HTMLDivElement>(null);
     const navRef = useRef<HTMLElement>(null);
     const itemRefs = useRef<Record<string, HTMLElement | null>>({});
     const [indicator, setIndicator] = useState<{ left: number; width: number; opacity: number }>({
@@ -94,12 +96,16 @@ export default function Navbar() {
     useEffect(() => {
         setMobileMenuOpen(false);
         setKegiatanOpen(false);
+        setUserMenuOpen(false);
     }, [url]);
 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
             if (kegiatanRef.current && !kegiatanRef.current.contains(event.target as Node)) {
                 setKegiatanOpen(false);
+            }
+            if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
+                setUserMenuOpen(false);
             }
         };
         document.addEventListener('mousedown', handleClickOutside);
@@ -303,18 +309,72 @@ export default function Navbar() {
                         <ThemeToggle variant="icon" />
 
                         {user ? (
-                            <Link
-                                href="/dashboard"
-                                className="hidden sm:inline-flex items-center gap-2 px-3 py-2 rounded-[4px] border border-[var(--border)] bg-[var(--surface-alt)] hover:border-[var(--btn-primary)] transition-colors"
-                            >
-                                <span className="text-xs font-semibold text-[var(--text)] max-w-[100px] truncate">
-                                    {user.name}
-                                </span>
-                                <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)]">
-                                    {user.role}
-                                </span>
-                                <ArrowUpRight size={14} className="text-[var(--text-secondary)]" />
-                            </Link>
+                            <div className="relative hidden sm:block" ref={userMenuRef}>
+                                <button
+                                    type="button"
+                                    onClick={() => setUserMenuOpen((prev) => !prev)}
+                                    aria-expanded={userMenuOpen}
+                                    aria-haspopup="menu"
+                                    className="inline-flex items-center gap-2 px-3 py-2 rounded-[4px] border border-[var(--border)] bg-[var(--surface-alt)] hover:border-[var(--btn-primary)] transition-colors cursor-pointer"
+                                >
+                                    {user.avatar_url ? (
+                                        <img
+                                            src={user.avatar_url}
+                                            alt={user.name}
+                                            className="w-5 h-5 rounded-full object-cover object-top border border-[var(--border)]"
+                                        />
+                                    ) : null}
+                                    <span className="text-xs font-semibold text-[var(--text)] max-w-[110px] truncate">
+                                        {user.name}
+                                    </span>
+                                    <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)]">
+                                        {user.role}
+                                    </span>
+                                    <ChevronDown
+                                        size={14}
+                                        className={`text-[var(--text-secondary)] transition-transform duration-200 ${userMenuOpen ? 'rotate-180' : ''}`}
+                                    />
+                                </button>
+
+                                {userMenuOpen && (
+                                    <div
+                                        role="menu"
+                                        className="modal-enter absolute right-0 top-full mt-2 w-56 bg-[var(--surface)] border border-[var(--border)] rounded-[4px] shadow-lg p-1.5 z-50 space-y-1"
+                                    >
+                                        <Link
+                                            href={route('profile.edit')}
+                                            role="menuitem"
+                                            onClick={() => setUserMenuOpen(false)}
+                                            className="block px-3 py-2 rounded-[4px] text-xs font-semibold text-[var(--text)] hover:bg-[var(--surface-alt)] hover:text-[var(--btn-primary)] transition-colors"
+                                        >
+                                            Edit Profil &amp; Kata Sandi
+                                        </Link>
+                                        {user.role !== 'user' && (
+                                            <Link
+                                                href="/dashboard"
+                                                role="menuitem"
+                                                onClick={() => setUserMenuOpen(false)}
+                                                className="flex items-center justify-between px-3 py-2 rounded-[4px] text-xs font-semibold text-[var(--text)] hover:bg-[var(--surface-alt)] hover:text-[var(--btn-primary)] transition-colors"
+                                            >
+                                                <span>Buka Dashboard</span>
+                                                <ArrowUpRight size={13} />
+                                            </Link>
+                                        )}
+                                        <div className="border-t border-[var(--border)] pt-1">
+                                            <Link
+                                                href={route('logout')}
+                                                method="post"
+                                                as="button"
+                                                role="menuitem"
+                                                onClick={() => setUserMenuOpen(false)}
+                                                className="w-full text-left px-3 py-2 rounded-[4px] text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+                                            >
+                                                Keluar Akun
+                                            </Link>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
                         ) : (
                             <Link
                                 href="/login"
@@ -450,14 +510,34 @@ export default function Navbar() {
                         <ThemeToggle variant="sidebar" className="sm:max-w-[220px]" />
 
                         {user ? (
-                            <Link
-                                href="/dashboard"
-                                onClick={() => setMobileMenuOpen(false)}
-                                className="px-5 py-3 rounded-[4px] bg-[#39FF88] text-[#070D1F] text-xs uppercase tracking-[0.08em] font-semibold flex items-center justify-center gap-2"
-                            >
-                                <span>Buka Dashboard ({user.role})</span>
-                                <ArrowUpRight size={16} />
-                            </Link>
+                            <div className="flex flex-col sm:flex-row gap-2">
+                                <Link
+                                    href={route('profile.edit')}
+                                    onClick={() => setMobileMenuOpen(false)}
+                                    className="px-5 py-3 rounded-[4px] border border-[#39FF88]/50 text-[#39FF88] text-xs uppercase tracking-[0.08em] font-semibold flex items-center justify-center gap-2"
+                                >
+                                    <span>Edit Profil &amp; Kata Sandi</span>
+                                </Link>
+                                {user.role !== 'user' && (
+                                    <Link
+                                        href="/dashboard"
+                                        onClick={() => setMobileMenuOpen(false)}
+                                        className="px-5 py-3 rounded-[4px] bg-[#39FF88] text-[#070D1F] text-xs uppercase tracking-[0.08em] font-semibold flex items-center justify-center gap-2"
+                                    >
+                                        <span>Buka Dashboard ({user.role})</span>
+                                        <ArrowUpRight size={16} />
+                                    </Link>
+                                )}
+                                <Link
+                                    href={route('logout')}
+                                    method="post"
+                                    as="button"
+                                    onClick={() => setMobileMenuOpen(false)}
+                                    className="px-5 py-3 rounded-[4px] border border-red-500/40 text-red-300 text-xs uppercase tracking-[0.08em] font-semibold flex items-center justify-center gap-2 cursor-pointer"
+                                >
+                                    <span>Keluar</span>
+                                </Link>
+                            </div>
                         ) : (
                             <Link
                                 href="/login"

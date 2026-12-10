@@ -24,12 +24,14 @@ export default function UpdateProfileInformation({
         email: string;
         foto: File | null;
         hapus_foto: boolean;
+        current_password: string;
     }>({
         _method: 'patch',
         name: user?.name || '',
         email: user?.email || '',
         foto: null,
         hapus_foto: false,
+        current_password: '',
     });
 
     const handlePhotoChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -47,7 +49,7 @@ export default function UpdateProfileInformation({
             forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
-                setData((prev) => ({ ...prev, foto: null, hapus_foto: false }));
+                setData((prev) => ({ ...prev, foto: null, hapus_foto: false, current_password: '' }));
             },
         });
     };
@@ -136,6 +138,27 @@ export default function UpdateProfileInformation({
                     />
 
                     <InputError className="mt-2" message={errors.email} />
+                </div>
+
+                <div className="pt-2 border-t border-gray-200">
+                    <InputLabel htmlFor="profile_current_password" value="Konfirmasi Kata Sandi Saat Ini *" />
+
+                    <TextInput
+                        id="profile_current_password"
+                        type="password"
+                        className="mt-1 block w-full"
+                        value={data.current_password}
+                        onChange={(e) => setData('current_password', e.target.value)}
+                        required
+                        autoComplete="current-password"
+                        placeholder="Masukkan kata sandi saat ini untuk menyimpan perubahan"
+                    />
+
+                    <p className="mt-1 text-xs text-gray-500">
+                        Demi keamanan akun, perubahan foto, nama, atau email memerlukan konfirmasi kata sandi Anda saat ini.
+                    </p>
+
+                    <InputError className="mt-2" message={errors.current_password} />
                 </div>
 
                 {mustVerifyEmail && user?.email_verified_at === null && (

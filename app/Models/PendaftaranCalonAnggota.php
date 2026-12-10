@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\StatusPendaftaran;
+use App\Models\Concerns\TracksDeletedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,8 +11,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PendaftaranCalonAnggota extends Model
 {
-    use HasFactory;
-    use HasFactory, SoftDeletes;
+    use HasFactory, SoftDeletes, TracksDeletedBy;
 
     protected $table = 'pendaftaran_calon_anggota';
 

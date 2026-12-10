@@ -34,7 +34,7 @@ class BeritaDashboardController extends Controller
         $query = Berita::with(['kategori', 'penulis']);
 
         if ($showTrash) {
-            $beritaList = $query->onlyTrashed()->latest('deleted_at')->paginate(10)->withQueryString();
+            $beritaList = $query->ownedTrash($request->user()->id)->latest('deleted_at')->paginate(10)->withQueryString();
         } else {
             if ($statusFilter === 'draft') {
                 $query->where('is_published', false);
@@ -46,7 +46,7 @@ class BeritaDashboardController extends Controller
             $beritaList = $query->latest()->paginate(10)->withQueryString();
         }
 
-        $trashCount = Berita::onlyTrashed()->count();
+        $trashCount = Berita::ownedTrash($request->user()->id)->count();
         $kategoriList = KategoriBerita::all();
 
         $stats = [
@@ -313,7 +313,7 @@ class BeritaDashboardController extends Controller
      */
     public function restore(Request $request, int $id): RedirectResponse
     {
-        $berita = Berita::onlyTrashed()->findOrFail($id);
+        $berita = Berita::ownedTrash($request->user()->id)->findOrFail($id);
         $judul = $berita->judul;
         $berita->restore();
 
@@ -329,7 +329,7 @@ class BeritaDashboardController extends Controller
 
     public function forceDelete(Request $request, int $id): RedirectResponse
     {
-        $berita = Berita::onlyTrashed()->findOrFail($id);
+        $berita = Berita::ownedTrash($request->user()->id)->findOrFail($id);
         $judul = $berita->judul;
         $berita->forceDelete();
 

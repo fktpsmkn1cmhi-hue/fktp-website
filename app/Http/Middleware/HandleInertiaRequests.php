@@ -40,6 +40,8 @@ class HandleInertiaRequests extends Middleware
                 'user' => $user ? array_merge($user->toArray(), [
                     'is_authorized_officer' => $user->isAuthorizedOfficer(),
                     'is_pengurus_inti' => $user->isPengurusInti(),
+                    'is_sekretaris' => $user->isSekretaris(),
+                    'is_bendahara' => $user->isBendahara(),
                     'is_verified' => (bool) $user->is_verified,
                     'is_verified_by_admin' => $user->isVerifiedByAdmin(),
                     'jabatan' => $user->anggotaProfile?->jabatan,
@@ -51,6 +53,7 @@ class HandleInertiaRequests extends Middleware
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
+                'warning' => fn () => $request->session()->get('warning'),
             ],
         ];
     }

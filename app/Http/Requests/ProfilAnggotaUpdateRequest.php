@@ -42,6 +42,9 @@ class ProfilAnggotaUpdateRequest extends FormRequest
             'tahun_kelulusan' => ['nullable', 'integer', 'min:2026', 'max:2110'],
             'bio' => ['nullable', 'string', 'max:1500'],
             'pengalaman' => ['nullable', 'string', 'max:3000'],
+            'email_kontak' => ['nullable', 'email:rfc,filter', 'max:150'],
+            'tampilkan_email' => ['nullable', 'boolean'],
+            'tampilkan_tanggal_lahir' => ['nullable', 'boolean'],
             'reason' => ['nullable', 'string', 'max:500'],
             'hapus_foto' => ['nullable', 'boolean'],
             'keahlian' => [
@@ -92,6 +95,8 @@ class ProfilAnggotaUpdateRequest extends FormRequest
             'foto.image' => 'Berkas foto harus berupa gambar yang valid.',
             'foto.mimes' => 'Foto profil hanya mendukung format JPG, PNG, atau WEBP.',
             'foto.max' => 'Ukuran foto profil maksimal 2 MB.',
+            'email_kontak.email' => 'Format email kontak tidak valid.',
+            'email_kontak.max' => 'Email kontak maksimal 150 karakter.',
         ];
     }
 }

@@ -12,6 +12,7 @@ use App\Models\KategoriKegiatan;
 use App\Models\Kegiatan;
 use App\Models\MateriKegiatan;
 use App\Models\Portofolio;
+use App\Models\PortofolioAccessLog;
 use App\Models\ProfileChangeRequest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -50,105 +51,124 @@ function makeMemberWithProfile(array $userOverrides = [], array $profileOverride
     return $user->fresh('anggotaProfile');
 }
 
-test('halaman profil lengkap anggota hanya untuk pemilik, admin, atau akun terverifikasi', function () {
+test('halaman profil dan portofolio wajib login dan dapat diakses oleh semua akun yang sudah login tanpa verifikasi admin', function () {
     $member = makeMemberWithProfile();
     $unverified = makeMemberWithProfile(['is_verified' => false]);
     $verified = makeMemberWithProfile(['is_verified' => true, 'verified_at' => now()]);
     $admin = User::factory()->create(['role' => Role::Admin]);
 
-    // Tamu diarahkan ke login
+    // Tamu diarahkan ke login dengan pesan wajib login
     $this->get(route('profil.show', $member->id))
-        ->assertRedirect(route('login'));
+        ->assertRedirect(route('login'))
+        ->assertSessionHas('error', 'Masuk dulu untuk melihat profil');
 
-    // Akun belum terverifikasi (bukan pemilik) ditolak 403
-    $this->actingAs($unverified)
-        ->get(route('profil.show', $member->id))
-        ->assertForbidden();
+    $this->get(route('profil.portofolio', $member->id))
+        ->assertRedirect(route('login'))
+        ->assertSessionHas('error', 'Masuk dulu untuk melihat profil');
 
-    // Pemilik, akun terverifikasi, dan admin diizinkan
+    // Semua akun yang sudah login (termasuk belum terverifikasi), pemilik, dan admin diizinkan
+    $this->actingAs($unverified)->get(route('profil.show', $member->id))->assertOk();
+    $this->actingAs($unverified)->get(route('profil.portofolio', $member->id))->assertOk();
     $this->actingAs($member)->get(route('profil.show', $member->id))->assertOk();
     $this->actingAs($verified)->get(route('profil.show', $member->id))->assertOk();
     $this->actingAs($admin)->get(route('profil.show', $member->id))->assertOk();
 });
 
-test('tamu diarahkan ke halaman login saat mengakses portofolio dan berkas portofolio', function () {
+test('portofolio diunggah otomatis diberi watermark server, diakses via token berumur pendek, dicatat log, dan header anti-indeks', function () {
     Storage::fake('local');
 
-    $owner = makeMemberWithProfile(['is_verified' => true, 'verified_at' => now()]);
-    $filePath = Storage::disk('local')->putFile('portofolios/'.$owner->id, UploadedFile::fake()->create('karya.pdf', 100, 'application/pdf'));
+    $owner = makeMemberWithProfile(['is_verified' => false]);
+    $viewer = makeMemberWithProfile(['is_verified' => false]);
+    $otherUser = makeMemberWithProfile(['is_verified' => false]);
 
-    $portofolio = Portofolio::create([
-        'user_id' => $owner->id,
-        'judul' => 'Sistem Monitoring IoT',
-        'deskripsi' => 'Proyek mikrokontroler untuk kebun sekolah.',
-        'kategori' => 'IoT',
-        'file_path' => $filePath,
-        'file_name' => 'karya.pdf',
-        'mime_type' => 'application/pdf',
-        'file_size' => 102400,
-    ]);
+    $img = UploadedFile::fake()->image('karya-ui.png', 600, 400);
 
-    $this->get(route('profil.portofolio', $owner->id))
-        ->assertRedirect(route('login'));
+    $this->actingAs($owner)
+        ->post(route('profil.portofolio.store', $owner->id), [
+            'judul' => 'Desain Antarmuka FKTP',
+            'deskripsi' => 'Prototipe desain sistem informasi ekstrakurikuler.',
+            'kategori' => 'UI/UX',
+            'file_portofolio' => $img,
+        ])
+        ->assertRedirect();
 
-    $this->get(route('portofolio.file', $portofolio->id))
-        ->assertRedirect(route('login'));
-});
+    $portofolio = Portofolio::where('user_id', $owner->id)->firstOrFail();
+    expect($portofolio->watermark_status)->toBe('ready');
+    expect($portofolio->watermark_paths)->toBeArray()->not->toBeEmpty();
+    Storage::disk('local')->assertExists($portofolio->original_file_path);
+    Storage::disk('local')->assertExists($portofolio->watermark_paths[0]);
 
-test('akun login yang belum diverifikasi admin mendapat status 403 dan pesan menunggu verifikasi', function () {
-    Storage::fake('local');
-
-    $owner = makeMemberWithProfile(['is_verified' => true, 'verified_at' => now()]);
-    $unverified = makeMemberWithProfile(['is_verified' => false]);
-
-    $filePath = Storage::disk('local')->putFile('portofolios/'.$owner->id, UploadedFile::fake()->create('karya.pdf', 100, 'application/pdf'));
-
-    $portofolio = Portofolio::create([
-        'user_id' => $owner->id,
-        'judul' => 'Aplikasi Absensi QR',
-        'deskripsi' => 'Aplikasi internal kegiatan ekstrakurikuler.',
-        'file_path' => $filePath,
-        'file_name' => 'karya.pdf',
-        'mime_type' => 'application/pdf',
-        'file_size' => 102400,
-    ]);
-
-    $this->actingAs($unverified)
-        ->get(route('profil.portofolio', $owner->id))
-        ->assertForbidden()
-        ->assertSee('Akunmu menunggu verifikasi');
-
-    $this->actingAs($unverified)
-        ->get(route('portofolio.file', $portofolio->id))
-        ->assertForbidden();
-});
-
-test('akun terverifikasi dapat melihat halaman portofolio dan mengakses berkas privat', function () {
-    Storage::fake('local');
-
-    $owner = makeMemberWithProfile(['is_verified' => true, 'verified_at' => now()]);
-    $viewer = makeMemberWithProfile(['is_verified' => true, 'verified_at' => now()]);
-
-    $filePath = Storage::disk('local')->putFile('portofolios/'.$owner->id, UploadedFile::fake()->create('presentasi.pdf', 200, 'application/pdf'));
-
-    $portofolio = Portofolio::create([
-        'user_id' => $owner->id,
-        'judul' => 'Karya Riset AI',
-        'deskripsi' => 'Prototipe asisten belajar untuk siswa.',
-        'file_path' => $filePath,
-        'file_name' => 'presentasi.pdf',
-        'mime_type' => 'application/pdf',
-        'file_size' => 204800,
-    ]);
-
-    $this->actingAs($viewer)
+    // Buka halaman portofolio sebagai viewer untuk mendapatkan token berumur pendek
+    $resp = $this->actingAs($viewer)
         ->get(route('profil.portofolio', $owner->id))
         ->assertOk();
 
+    $pageUrl = $resp->viewData('page')['props']['portofolios'][0]['pages'][0]['url'] ?? null;
+    expect($pageUrl)->not->toBeNull();
+
+    // Akses tanpa token ditolak 403
     $this->actingAs($viewer)
-        ->get(route('portofolio.file', $portofolio->id))
+        ->get(route('portofolio.page', ['portofolio' => $portofolio->id, 'page' => 1]))
+        ->assertForbidden();
+
+    // Akses dengan token milik viewer di sesi yang sama berhasil dengan header anti-indeks & tercatat di log
+    $sessionCookie = $resp->getCookie(config('session.cookie'));
+    $cookieHeader = $sessionCookie ? [$sessionCookie->getName() => $sessionCookie->getValue()] : [];
+
+    $imgResp = $this->actingAs($viewer)
+        ->withCookies($cookieHeader)
+        ->get($pageUrl)
         ->assertOk()
+        ->assertHeader('Content-Type', 'image/png')
+        ->assertHeader('X-Robots-Tag', 'noimageindex, noindex')
         ->assertHeader('X-Content-Type-Options', 'nosniff');
+
+    expect($imgResp->headers->get('Cache-Control'))->toContain('no-store');
+    expect(PortofolioAccessLog::where('portofolio_id', $portofolio->id)->where('user_id', $viewer->id)->exists())->toBeTrue();
+
+    // Token milik viewer tidak bisa dipakai akun lain
+    $this->actingAs($otherUser)
+        ->withCookies($cookieHeader)
+        ->get($pageUrl)
+        ->assertForbidden();
+});
+
+test('email kontak dan tanggal lahir menghormati saklar privasi pemilik dan hanya bisa diakses setelah login', function () {
+    $owner = makeMemberWithProfile([], [
+        'email_kontak' => 'kontak.karya@example.com',
+        'tampilkan_email' => true,
+        'tampilkan_tanggal_lahir' => true,
+    ]);
+    $viewer = makeMemberWithProfile();
+
+    // Tamu tidak boleh akses endpoint email kontak
+    $this->get(route('profil.kontak-email', $owner->id))
+        ->assertRedirect(route('login'));
+
+    // Akun login boleh ambil email kontak saat saklar aktif
+    $this->actingAs($viewer)
+        ->getJson(route('profil.kontak-email', $owner->id))
+        ->assertOk()
+        ->assertJson(['email' => 'kontak.karya@example.com']);
+
+    // Saat saklar email dan tanggal lahir dimatikan, data tidak tampil dan tidak terkirim ke viewer
+    $owner->anggotaProfile->update([
+        'tampilkan_email' => false,
+        'tampilkan_tanggal_lahir' => false,
+    ]);
+
+    $this->actingAs($viewer)
+        ->getJson(route('profil.kontak-email', $owner->id))
+        ->assertNotFound();
+
+    $this->actingAs($viewer)
+        ->get(route('profil.show', $owner->id))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('profil.tanggal_lahir_label', null)
+            ->where('profil.email_kontak', null)
+            ->where('profil.has_email_kontak', false)
+        );
 });
 
 test('admin dapat memverifikasi dan mencabut verifikasi akun sementara non-admin ditolak', function () {
@@ -450,7 +470,7 @@ test('tambah anggota dan impor anggota menggunakan angkatan_fktp, angkatan_sekol
     expect($imported->anggotaProfile->tahun_kelulusan)->toBe(2029);
 });
 
-test('pengurus yang belum diverifikasi tidak dapat melihat portofolio orang lain, hanya admin yang langsung berhak', function () {
+test('semua akun yang sudah login termasuk pengurus belum diverifikasi dapat melihat portofolio ber-watermark', function () {
     $owner = makeMemberWithProfile(['is_verified' => true, 'verified_at' => now()]);
     $pengurusUnverified = makeMemberWithProfile(['role' => 'pengurus', 'is_verified' => false]);
     $admin = User::factory()->create([
@@ -460,8 +480,7 @@ test('pengurus yang belum diverifikasi tidak dapat melihat portofolio orang lain
 
     $this->actingAs($pengurusUnverified)
         ->get(route('profil.portofolio', $owner->id))
-        ->assertForbidden()
-        ->assertSee('Akunmu menunggu verifikasi');
+        ->assertOk();
 
     $this->actingAs($admin)
         ->get(route('profil.portofolio', $owner->id))
@@ -769,18 +788,38 @@ test('pendaftaran calon anggota menolak nomor hp atau email ganda', function () 
         ->assertSessionHasErrors(['email']);
 });
 
-test('katalog anggota menampilkan tanggal lahir dan hanya menampilkan anggota selesai onboarding sementara portofolio tetap privat', function () {
-    $completed = makeMemberWithProfile([], ['onboarding_completed' => true]);
+test('katalog anggota tidak mengirim data profil lengkap ke tamu dan hanya menampilkan anggota selesai onboarding', function () {
+    $completed = makeMemberWithProfile([], [
+        'onboarding_completed' => true,
+        'email_kontak' => 'rahasia@example.com',
+        'tampilkan_email' => true,
+    ]);
     $incomplete = makeMemberWithProfile([], ['onboarding_completed' => false]);
 
+    // Tamu hanya menerima info dasar (tanpa kelas, jurusan, tanggal lahir, keahlian, atau alamat email)
     $this->get(route('anggota.katalog'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('Public/Anggota/Index')
             ->has('members.data', 1)
             ->where('members.data.0.id', $completed->id)
+            ->where('members.data.0.requires_login', true)
+            ->where('members.data.0.has_email_kontak', true)
+            ->missing('members.data.0.kelas')
+            ->missing('members.data.0.jurusan')
+            ->missing('members.data.0.tanggal_lahir_label')
+            ->missing('members.data.0.keahlian_list')
+            ->missing('members.data.0.email_kontak')
+        );
+
+    // Akun login menerima data popup (termasuk tanggal lahir bila diizinkan pemilik)
+    $viewer = makeMemberWithProfile([], ['onboarding_completed' => false]);
+    $this->actingAs($viewer)
+        ->get(route('anggota.katalog'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
             ->where('members.data.0.tanggal_lahir_label', '12 Maret 2009')
-            ->where('members.data.0.can_view_detail', false)
+            ->where('members.data.0.requires_login', false)
         );
 });
 
@@ -1046,7 +1085,7 @@ test('pencarian cepat publik tidak membocorkan data privat anggota, berita inter
         ->not->toContain('Rizky Internal Rahasia');
 });
 
-test('pengurus lengser dan admin dapat mengunggah portofolio video maks 1 menit atau tautan, sementara video > 60 detik ditolak', function () {
+test('pengurus lengser dan admin dapat mengunggah portofolio gambar atau tautan, sementara format video ditolak', function () {
     Storage::fake('local');
 
     $demisioner = makeMemberWithProfile(['role' => Role::Pengurus], ['status' => 'lengser']);
@@ -1054,25 +1093,24 @@ test('pengurus lengser dan admin dapat mengunggah portofolio video maks 1 menit 
 
     $videoFile = UploadedFile::fake()->create('demo-proyek.mp4', 1024, 'video/mp4');
 
-    // Video > 60 detik ditolak
+    // Format video ditolak (hanya gambar/PDF)
     $this->actingAs($demisioner)
         ->post(route('profil.portofolio.store', $demisioner->id), [
-            'judul' => 'Video Terlalu Panjang',
-            'deskripsi' => 'Video demo proyek berdurasi lebih dari satu menit.',
+            'judul' => 'Video Tidak Didukung',
+            'deskripsi' => 'Video demo proyek ditolak karena hanya menerima PDF/JPG/PNG/WEBP.',
             'kategori' => 'Video Demo',
             'file_portofolio' => $videoFile,
-            'video_duration' => 75,
         ])
-        ->assertSessionHasErrors(['video_duration']);
+        ->assertSessionHasErrors(['file_portofolio']);
 
-    // Pengurus lengser mengunggah video <= 60 detik berhasil
+    // Pengurus lengser mengunggah gambar berhasil dan otomatis diberi watermark
+    $imageFile = UploadedFile::fake()->image('robot-line-follower.jpg', 800, 600);
     $this->actingAs($demisioner)
         ->post(route('profil.portofolio.store', $demisioner->id), [
             'judul' => 'Demo Robot Line Follower',
-            'deskripsi' => 'Cuplikan demo robot line follower berdurasi 45 detik.',
+            'deskripsi' => 'Dokumentasi proyek robot line follower untuk lomba tingkat provinsi.',
             'kategori' => 'Robotika',
-            'file_portofolio' => $videoFile,
-            'video_duration' => 45,
+            'file_portofolio' => $imageFile,
         ])
         ->assertRedirect()
         ->assertSessionHasNoErrors();

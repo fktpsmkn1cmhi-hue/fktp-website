@@ -1,6 +1,7 @@
 import { useState, FormEventHandler } from 'react';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import ThemeToggle from '@/Components/ThemeToggle';
+import { PageProps } from '@/types';
 import { ArrowLeft, ArrowRight, Eye, EyeOff, Lock, ShieldCheck, UserCheck } from '@/Components/Icons';
 
 export default function Login({
@@ -10,6 +11,7 @@ export default function Login({
     status?: string;
     canResetPassword?: boolean;
 }) {
+    const { flash } = usePage<PageProps>().props;
     const [showPassword, setShowPassword] = useState(false);
     const [clientErrors, setClientErrors] = useState<{ login?: string; password?: string }>({});
 
@@ -168,9 +170,9 @@ export default function Login({
                                 </p>
                             </div>
 
-                            {status && (
+                            {(status || flash?.warning || flash?.error) && (
                                 <div className="p-3 rounded-[4px] bg-[var(--surface-alt)] border border-[var(--accent)] text-xs font-medium text-[var(--text)]">
-                                    {status}
+                                    {flash?.warning || flash?.error || status}
                                 </div>
                             )}
 

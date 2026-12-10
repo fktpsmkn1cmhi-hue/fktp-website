@@ -115,6 +115,12 @@ export default function DashboardLayout({ title, description, children }: Dashbo
         ...(!isAnggota
             ? [
                   {
+                      label: 'Notulensi',
+                      href: '/dashboard/notulensi',
+                      active: url.startsWith('/dashboard/notulensi'),
+                      icon: <FileText size={17} />,
+                  },
+                  {
                       label: 'Laporan',
                       href: '/dashboard/laporan',
                       active: url.startsWith('/dashboard/laporan'),
@@ -122,6 +128,12 @@ export default function DashboardLayout({ title, description, children }: Dashbo
                   },
               ]
             : []),
+        {
+            label: isAnggota ? 'Kas Saya' : 'Keuangan & Kas',
+            href: '/dashboard/keuangan',
+            active: url.startsWith('/dashboard/keuangan'),
+            icon: <Building2 size={17} />,
+        },
         {
             label: 'Materi & Draft',
             href: '/dashboard/materi',
@@ -407,6 +419,34 @@ export default function DashboardLayout({ title, description, children }: Dashbo
 
                 {/* Footer Controls */}
                 <div className="p-5 border-t border-[var(--border)] space-y-3" data-purpose="sidebar-footer">
+                    {user && (
+                        <Link
+                            href={route('profile.edit')}
+                            className="flex items-center gap-3 p-2.5 rounded-[4px] border border-[var(--border)] bg-[var(--bg)] hover:border-[var(--btn-primary)] transition-colors"
+                            title="Ketuk untuk edit foto, nama, email, atau kata sandi"
+                        >
+                            <div className="w-9 h-9 rounded-[4px] overflow-hidden border border-[var(--border)] bg-[var(--surface-alt)] flex items-center justify-center shrink-0">
+                                {user.avatar_url ? (
+                                    <img
+                                        src={user.avatar_url}
+                                        alt={user.name}
+                                        className="w-full h-full object-cover object-top"
+                                    />
+                                ) : (
+                                    <span className="text-xs font-bold text-[var(--btn-primary)]">
+                                        {(user.name || 'U').slice(0, 2).toUpperCase()}
+                                    </span>
+                                )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                                <div className="text-xs font-semibold text-[var(--text)] truncate">{user.name}</div>
+                                <div className="text-[10px] text-[var(--text-secondary)] truncate">
+                                    Edit Profil &amp; Kata Sandi
+                                </div>
+                            </div>
+                        </Link>
+                    )}
+
                     <ThemeToggle variant="sidebar" />
 
                     <Link

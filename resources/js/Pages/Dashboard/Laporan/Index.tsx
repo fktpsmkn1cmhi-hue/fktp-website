@@ -1,879 +1,640 @@
-import { useState } from 'react';
-import { Head, Link, useForm, router } from '@inertiajs/react';
+import { FormEvent, useState } from 'react';
+import { Head, router, useForm } from '@inertiajs/react';
 import DashboardLayout from '@/Layouts/DashboardLayout';
+import { CheckCircle2, Download, FileText, Trash2, X } from '@/Components/Icons';
 
-interface Kegiatan {
+interface TemplateVersion {
     id: number;
-    nama_kegiatan: string;
+    versi: number;
+    catatan_versi: string;
+    file_name: string;
+    file_size: number;
+    is_active: boolean;
+    uploaded_by: string;
+    created_at: string;
+    download_url: string;
+}
+
+interface TemplateItem {
+    id: number;
+    nama: string;
+    kategori: string;
+    deskripsi: string;
+    versi_aktif: number;
+    file_name: string;
+    file_size: number;
+    updated_at: string;
+    download_url: string | null;
+    versions: TemplateVersion[];
 }
 
 interface LaporanItem {
     id: number;
-    nama_kegiatan?: string | null;
-    kegiatan_id?: number | null;
-    mentor_id: number;
+    nama_kegiatan: string;
+    kategori: string;
+    periode: string;
+    kegiatan_id: number | null;
+    kegiatan?: { id: number; nama_kegiatan: string } | null;
+    template_laporan_id: number | null;
+    template_nama?: string | null;
+    mentor?: { id: number; name: string } | null;
     ringkasan_pelaksanaan: string;
-    kendala: string | null;
-    rekomendasi: string | null;
+    kendala?: string | null;
+    rekomendasi?: string | null;
     total_hadir: number;
-    file_laporan_url: string | null;
-    created_at: string;
-    deleted_at?: string | null;
-    kegiatan?: Kegiatan;
-    mentor?: {
-        id: number;
-        name: string;
-    };
-}
-
-interface DokumenLaporan {
-    id: number;
-    judul: string;
-    tipe: string;
-    pengunggah: string;
-    divisi: string;
-    tanggal: string;
-    status: string;
-    file_url: string;
-    ukuran: string;
+    file_name?: string | null;
+    has_file: boolean;
+    download_url?: string | null;
+    created_at?: string;
 }
 
 interface Props {
     laporanList: LaporanItem[];
-    dokumenLaporan: DokumenLaporan[];
-    kegiatanList: Kegiatan[];
-    canUpload: boolean;
-    userRole?: string;
-    userJabatan?: string | null;
-    showTrash?: boolean;
-    trashCount?: number;
-}
-
-function getFileInfo(url?: string | null) {
-    if (!url || url === '#') return null;
-    const cleanUrl = url.split('?')[0].toLowerCase();
-    if (cleanUrl.endsWith('.xlsx') || cleanUrl.endsWith('.xls')) {
-        return {
-            label: 'Excel (.xlsx)',
-            icon: 'table_chart',
-            badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100',
-        };
-    }
-    if (cleanUrl.endsWith('.docx') || cleanUrl.endsWith('.doc')) {
-        return {
-            label: 'Word (.docx)',
-            icon: 'description',
-            badgeClass: 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100',
-        };
-    }
-    if (cleanUrl.endsWith('.pdf')) {
-        return {
-            label: 'PDF',
-            icon: 'picture_as_pdf',
-            badgeClass: 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100',
-        };
-    }
-    return {
-        label: 'Dokumen',
-        icon: 'attachment',
-        badgeClass: 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100',
-    };
+    templateList: TemplateItem[];
+    kategoriOptions: string[];
+    kegiatanList: { id: number; nama_kegiatan: string }[];
+    canManage: boolean;
+    canManageLaporan?: boolean;
+    showTrash: boolean;
+    trashCount: number;
 }
 
 export default function LaporanIndex({
     laporanList = [],
-    dokumenLaporan = [],
+    templateList = [],
+    kategoriOptions = [],
     kegiatanList = [],
-    canUpload = false,
-    userRole,
-    userJabatan,
-    showTrash = false,
-    trashCount = 0,
+    canManage,
+    canManageLaporan = false,
+    showTrash,
+    trashCount,
 }: Props) {
-    const [activeTab, setActiveTab] = useState<'semua' | 'proposal' | 'keuangan'>('semua');
-    const [showUploadModal, setShowUploadModal] = useState(false);
-    const [showEditModal, setShowEditModal] = useState(false);
-    const [editingItem, setEditingItem] = useState<LaporanItem | null>(null);
+    const canCrudLaporan = canManageLaporan || canManage;
+    const [tab, setTab] = useState<'laporan' | 'template'>('laporan');
+    const [filterKategori, setFilterKategori] = useState('');
+    const [showTemplateModal, setShowTemplateModal] = useState(false);
+    const [versionTarget, setVersionTarget] = useState<TemplateItem | null>(null);
+    const [historyTarget, setHistoryTarget] = useState<TemplateItem | null>(null);
+    const [showLaporanModal, setShowLaporanModal] = useState(false);
+    const [editingLaporan, setEditingLaporan] = useState<LaporanItem | null>(null);
 
-    const createForm = useForm<{
+    const templateForm = useForm<{
+        nama: string;
+        kategori: string;
+        deskripsi: string;
+        catatan_versi: string;
+        berkas: File | null;
+    }>({
+        nama: '',
+        kategori: kategoriOptions[0] || 'Laporan Kegiatan',
+        deskripsi: '',
+        catatan_versi: 'Versi awal',
+        berkas: null,
+    });
+
+    const versionForm = useForm<{ catatan_versi: string; berkas: File | null }>({
+        catatan_versi: '',
+        berkas: null,
+    });
+
+    const laporanForm = useForm<{
         nama_kegiatan: string;
+        kategori: string;
+        periode: string;
         kegiatan_id: string;
+        template_laporan_id: string;
         ringkasan_pelaksanaan: string;
         kendala: string;
         rekomendasi: string;
-        total_hadir: number;
+        total_hadir: string;
         berkas: File | null;
-        file_laporan_url: string;
     }>({
         nama_kegiatan: '',
+        kategori: kategoriOptions[0] || 'Laporan Kegiatan',
+        periode: '',
         kegiatan_id: '',
+        template_laporan_id: '',
         ringkasan_pelaksanaan: '',
         kendala: '',
         rekomendasi: '',
-        total_hadir: 0,
+        total_hadir: '0',
         berkas: null,
-        file_laporan_url: '',
     });
 
-    const editForm = useForm<{
-        nama_kegiatan: string;
-        kegiatan_id: string;
-        ringkasan_pelaksanaan: string;
-        kendala: string;
-        rekomendasi: string;
-        total_hadir: number;
-        berkas: File | null;
-        file_laporan_url: string;
-    }>({
-        nama_kegiatan: '',
-        kegiatan_id: '',
-        ringkasan_pelaksanaan: '',
-        kendala: '',
-        rekomendasi: '',
-        total_hadir: 0,
-        berkas: null,
-        file_laporan_url: '',
-    });
+    const filteredTemplates = filterKategori
+        ? templateList.filter((t) => t.kategori === filterKategori)
+        : templateList;
 
-    const handleCreateSubmit = (e: React.FormEvent) => {
+    const filteredLaporan = filterKategori
+        ? laporanList.filter((l) => l.kategori === filterKategori)
+        : laporanList;
+
+    const submitTemplate = (e: FormEvent) => {
         e.preventDefault();
-        createForm.post(route('dashboard.laporan.store'), {
+        templateForm.post(route('dashboard.laporan.template.store'), {
             forceFormData: true,
+            preserveScroll: true,
             onSuccess: () => {
-                setShowUploadModal(false);
-                createForm.reset();
+                setShowTemplateModal(false);
+                templateForm.reset();
             },
         });
     };
 
-    const handleOpenEdit = (item: LaporanItem) => {
-        setEditingItem(item);
-        editForm.setData({
-            nama_kegiatan: item.nama_kegiatan || item.kegiatan?.nama_kegiatan || '',
-            kegiatan_id: item.kegiatan_id ? String(item.kegiatan_id) : '',
-            ringkasan_pelaksanaan: item.ringkasan_pelaksanaan,
-            kendala: item.kendala || '',
-            rekomendasi: item.rekomendasi || '',
-            total_hadir: item.total_hadir,
+    const submitVersion = (e: FormEvent) => {
+        e.preventDefault();
+        if (!versionTarget) return;
+        versionForm.post(route('dashboard.laporan.template.versi.store', versionTarget.id), {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                setVersionTarget(null);
+                versionForm.reset();
+            },
+        });
+    };
+
+    const openCreateLaporan = () => {
+        setEditingLaporan(null);
+        laporanForm.reset();
+        setShowLaporanModal(true);
+    };
+
+    const openEditLaporan = (lap: LaporanItem) => {
+        setEditingLaporan(lap);
+        laporanForm.setData({
+            nama_kegiatan: lap.nama_kegiatan || '',
+            kategori: lap.kategori || 'Laporan Kegiatan',
+            periode: lap.periode || '',
+            kegiatan_id: lap.kegiatan_id ? String(lap.kegiatan_id) : '',
+            template_laporan_id: lap.template_laporan_id ? String(lap.template_laporan_id) : '',
+            ringkasan_pelaksanaan: lap.ringkasan_pelaksanaan || '',
+            kendala: lap.kendala || '',
+            rekomendasi: lap.rekomendasi || '',
+            total_hadir: String(lap.total_hadir ?? 0),
             berkas: null,
-            file_laporan_url: item.file_laporan_url || '',
         });
-        setShowEditModal(true);
+        setShowLaporanModal(true);
     };
 
-    const handleEditSubmit = (e: React.FormEvent) => {
+    const submitLaporan = (e: FormEvent) => {
         e.preventDefault();
-        if (!editingItem) return;
-
-        editForm.post(route('dashboard.laporan.update', editingItem.id), {
+        const url = editingLaporan
+            ? route('dashboard.laporan.update', editingLaporan.id)
+            : route('dashboard.laporan.store');
+        laporanForm.post(url, {
             forceFormData: true,
+            preserveScroll: true,
             onSuccess: () => {
-                setShowEditModal(false);
-                setEditingItem(null);
+                setShowLaporanModal(false);
+                setEditingLaporan(null);
+                laporanForm.reset();
             },
         });
     };
-
-    const handleDelete = (item: LaporanItem) => {
-        const title = item.nama_kegiatan || item.kegiatan?.nama_kegiatan || `Laporan #${item.id}`;
-        if (confirm(`Pindahkan laporan "${title}" ke Tong Sampah?`)) {
-            router.delete(route('dashboard.laporan.destroy', item.id));
-        }
-    };
-
-    const handleRestore = (item: LaporanItem) => {
-        const title = item.nama_kegiatan || item.kegiatan?.nama_kegiatan || `Laporan #${item.id}`;
-        if (confirm(`Pulihkan laporan "${title}" dari tong sampah?`)) {
-            router.post(route('dashboard.laporan.restore', item.id));
-        }
-    };
-
-    const handleForceDelete = (item: LaporanItem) => {
-        const title = item.nama_kegiatan || item.kegiatan?.nama_kegiatan || `Laporan #${item.id}`;
-        if (
-            confirm(
-                `PERINGATAN: Apakah Anda yakin ingin menghapus permanen "${title}"?\nData tidak dapat dikembalikan!`
-            )
-        ) {
-            router.delete(route('dashboard.laporan.force-delete', item.id));
-        }
-    };
-
-    const filteredDokumen = showTrash
-        ? []
-        : dokumenLaporan.filter((item) => {
-              if (activeTab === 'proposal') {
-                  return item.tipe.toLowerCase().includes('proposal') || item.judul.toLowerCase().includes('proposal');
-              }
-              if (activeTab === 'keuangan') {
-                  return item.tipe.toLowerCase().includes('keuangan') || item.judul.toLowerCase().includes('keuangan');
-              }
-              return true;
-          });
 
     return (
-        <DashboardLayout title="Laporan & Dokumen">
-            <Head title="Laporan & Proposal - Dashboard FKTP" />
+        <DashboardLayout
+            title="Laporan, Proposal & Template"
+            description="Unggah dan arsipkan hasil laporan atau proposal, serta kelola template resmi FKTP. Pengelolaan (CRUD) khusus Sekretaris; Pembina, Ketua, Wakil, dan Bendahara hanya dapat melihat dan mengunduh."
+        >
+            <Head title="Laporan & Proposal - FKTP SMKN 1 Cimahi" />
 
-            <div className="flex flex-col gap-6">
-                {/* Header Section */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white rounded-3xl p-6 shadow-sm border border-slate-100">
-                    <div>
-                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold mb-2">
-                            <span className="material-symbols-outlined text-[15px]">description</span>
-                            <span>Dokumen & Arsip Administrasi</span>
-                        </div>
-                        <h1 className="text-2xl sm:text-3xl font-bold text-slate-800 tracking-tight">
-                            Laporan & Proposal Kegiatan {showTrash && <span className="text-red-600">(Tong Sampah)</span>}
-                        </h1>
-                        <p className="text-sm sm:text-base text-slate-500 mt-1">
-                            {showTrash
-                                ? 'Daftar laporan kegiatan yang sedang berada di Tong Sampah. Anda dapat memulihkan atau menghapus permanen.'
-                                : 'Kelola arsip proposal, laporan pertanggungjawaban (LPJ), dan laporan keuangan internal FKTP.'}
-                        </p>
-                    </div>
-
-                    <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-                        {/* Download Rekap PDF Button */}
-                        <a
-                            href={route('dashboard.laporan.export-pdf')}
-                            className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold text-xs sm:text-sm transition-all shadow-sm"
-                            title="Unduh rekap ringkasan laporan kegiatan dalam format PDF (.pdf)"
-                        >
-                            <span className="material-symbols-outlined text-[18px]">picture_as_pdf</span>
-                            <span>Unduh Rekap PDF</span>
-                        </a>
-
-                        {/* Toggle Trash Button */}
-                        <Link
-                            href={route('dashboard.laporan', showTrash ? {} : { trash: 1 })}
-                            className={`inline-flex items-center gap-1.5 px-4 py-3 rounded-2xl text-xs sm:text-sm font-semibold border transition-all ${
-                                showTrash
-                                    ? 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'
-                                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+            <div className="space-y-6">
+                {/* Tabs & Action Header */}
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setTab('laporan')}
+                            className={`px-4 py-2 rounded-[4px] text-xs font-semibold uppercase tracking-[0.06em] border transition-colors cursor-pointer ${
+                                tab === 'laporan'
+                                    ? 'bg-[var(--btn-primary)] text-[var(--btn-primary-text)] border-[var(--btn-primary)]'
+                                    : 'bg-[var(--surface)] text-[var(--text-secondary)] border-[var(--border)]'
                             }`}
                         >
-                            <span className="material-symbols-outlined text-[18px]">
-                                {showTrash ? 'inventory_2' : 'delete'}
-                            </span>
-                            <span>{showTrash ? 'Kembali ke Laporan Aktif' : `Baru Dihapus (${trashCount})`}</span>
-                        </Link>
+                            Hasil Laporan &amp; Proposal ({laporanList.length})
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setTab('template')}
+                            className={`px-4 py-2 rounded-[4px] text-xs font-semibold uppercase tracking-[0.06em] border transition-colors cursor-pointer ${
+                                tab === 'template'
+                                    ? 'bg-[var(--btn-primary)] text-[var(--btn-primary-text)] border-[var(--btn-primary)]'
+                                    : 'bg-[var(--surface)] text-[var(--text-secondary)] border-[var(--border)]'
+                            }`}
+                        >
+                            Template Impor / Ekspor ({templateList.length})
+                        </button>
+                    </div>
 
-                        {canUpload && !showTrash && (
+                    <div className="flex flex-wrap items-center gap-2">
+                        <select
+                            value={filterKategori}
+                            onChange={(e) => setFilterKategori(e.target.value)}
+                            className="px-3 py-2 rounded-[4px] bg-[var(--surface)] border border-[var(--border)] text-xs text-[var(--text)]"
+                        >
+                            <option value="">Semua Kategori</option>
+                            {kategoriOptions.map((k) => (
+                                <option key={k} value={k}>{k}</option>
+                            ))}
+                        </select>
+
+                        {canManage && tab === 'template' && (
                             <button
                                 type="button"
-                                onClick={() => setShowUploadModal(true)}
-                                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#0054d6] hover:bg-blue-700 text-white font-semibold text-sm shadow-md shadow-blue-500/20 transition-all active:scale-95"
+                                onClick={() => setShowTemplateModal(true)}
+                                className="editorial-btn-primary px-4 py-2 text-xs font-semibold uppercase tracking-[0.06em]"
                             >
-                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
-                                </svg>
-                                <span>Unggah Laporan</span>
+                                + Upload Template
                             </button>
+                        )}
+                        {canCrudLaporan && tab === 'laporan' && (
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        router.get(route('dashboard.laporan'), { trash: showTrash ? undefined : 1 }, { preserveState: true })
+                                    }
+                                    className="editorial-btn-secondary px-3 py-2 text-xs font-semibold inline-flex items-center gap-1"
+                                >
+                                    <Trash2 size={14} /> {showTrash ? 'Kembali' : `Sampah (${trashCount})`}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={openCreateLaporan}
+                                    className="editorial-btn-primary px-4 py-2 text-xs font-semibold uppercase tracking-[0.06em] cursor-pointer"
+                                >
+                                    + Unggah Laporan / Proposal
+                                </button>
+                            </>
                         )}
                     </div>
                 </div>
 
-                {/* Stat Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-2xl bg-blue-50 text-[#0054d6] flex items-center justify-center shrink-0">
-                            <span className="material-symbols-outlined text-2xl">folder_open</span>
+                {/* TAB 1: PERPUSTAKAAN TEMPLATE */}
+                {tab === 'template' && (
+                    filteredTemplates.length === 0 ? (
+                        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[4px] p-12 text-center space-y-2">
+                            <FileText size={28} className="mx-auto text-[var(--text-secondary)] opacity-50" />
+                            <p className="font-serif text-xl font-semibold text-[var(--text)]">Belum ada template laporan</p>
+                            <p className="text-xs text-[var(--text-secondary)]">
+                                Sekretaris dapat mengunggah template format DOCX, XLSX, atau PDF (maks 10 MB).
+                            </p>
                         </div>
-                        <div>
-                            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Laporan</div>
-                            <div className="text-2xl font-black text-slate-800 mt-0.5">{laporanList.length} Berkas</div>
-                        </div>
-                    </div>
-
-                    <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                            <span className="material-symbols-outlined text-2xl">verified</span>
-                        </div>
-                        <div>
-                            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Laporan Pelaksanaan</div>
-                            <div className="text-2xl font-black text-slate-800 mt-0.5">{laporanList.length} Kegiatan</div>
-                        </div>
-                    </div>
-
-                    <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
-                            <span className="material-symbols-outlined text-2xl">groups</span>
-                        </div>
-                        <div>
-                            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Kehadiran Rata-rata</div>
-                            <div className="text-2xl font-black text-slate-800 mt-0.5">
-                                {laporanList.length > 0
-                                    ? Math.round(laporanList.reduce((acc, curr) => acc + curr.total_hadir, 0) / laporanList.length)
-                                    : 0}{' '}
-                                Peserta
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-                            <span className="material-symbols-outlined text-2xl">archive</span>
-                        </div>
-                        <div>
-                            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Dokumen Arsip</div>
-                            <div className="text-2xl font-black text-slate-800 mt-0.5">{dokumenLaporan.length} File</div>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Filter Tabs (only on active mode) */}
-                {!showTrash && (
-                    <div className="flex items-center gap-2 overflow-x-auto pb-2">
-                        {[
-                            { id: 'semua', label: 'Semua Berkas' },
-                            { id: 'proposal', label: 'Proposal Kegiatan' },
-                            { id: 'keuangan', label: 'Laporan Keuangan' },
-                        ].map((tab) => (
-                            <button
-                                key={tab.id}
-                                type="button"
-                                onClick={() => setActiveTab(tab.id as any)}
-                                className={`px-4 py-2 rounded-2xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
-                                    activeTab === tab.id
-                                        ? 'bg-[#0054d6] text-white shadow-sm'
-                                        : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-100'
-                                }`}
-                            >
-                                {tab.label}
-                            </button>
-                        ))}
-                    </div>
-                )}
-
-                {/* Table Laporan Pelaksanaan dari Database */}
-                <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100">
-                    <div className="flex items-center justify-between mb-4">
-                        <h2 className="text-lg font-bold text-slate-800">
-                            {showTrash ? 'Data Laporan di Baru Dihapus' : 'Laporan Kegiatan FKTP'}
-                        </h2>
-                        <span className="text-xs text-slate-400 font-medium">
-                            Menampilkan {laporanList.length} data
-                        </span>
-                    </div>
-
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-left border-collapse text-sm">
-                            <thead>
-                                <tr className="border-b border-slate-100 text-slate-400 text-xs uppercase font-semibold">
-                                    <th className="py-3 pl-2">No</th>
-                                    <th className="py-3">Kegiatan / Topik</th>
-                                    <th className="py-3">Kategori</th>
-                                    <th className="py-3">Berkas Dokumen</th>
-                                    <th className="py-3">Pelapor / Mentor</th>
-                                    <th className="py-3">Tanggal Unggah</th>
-                                    <th className="py-3">Status</th>
-                                    <th className="py-3 pr-2 text-right">Aksi</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-50">
-                                {laporanList.length === 0 ? (
-                                    <tr>
-                                        <td colSpan={8} className="py-12 text-center text-slate-400">
-                                            <div className="flex flex-col items-center justify-center gap-3">
-                                                <div className="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center">
-                                                    <span className="material-symbols-outlined text-3xl">
-                                                        {showTrash ? 'auto_delete' : 'folder_off'}
-                                                    </span>
-                                                </div>
-                                                <div className="max-w-md">
-                                                    <p className="font-semibold text-slate-700 text-base">
-                                                        {showTrash
-                                                            ? 'Tong sampah laporan kosong.'
-                                                            : 'Belum ada laporan pelaksanaan kegiatan.'}
-                                                    </p>
-                                                    <p className="text-xs text-slate-500 mt-1">
-                                                        {showTrash
-                                                            ? 'Laporan yang dihapus akan muncul di sini dan dapat dipulihkan kapan saja.'
-                                                            : 'Laporan kegiatan yang diunggah oleh pengurus akan tercatat di sini.'}
-                                                    </p>
-                                                </div>
-                                                {!showTrash && canUpload && (
-                                                    <div className="flex items-center gap-2.5 mt-2">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setShowUploadModal(true)}
-                                                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0054d6] hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition-all"
-                                                        >
-                                                            <span className="material-symbols-outlined text-[16px]">upload_file</span>
-                                                            <span>Unggah Laporan</span>
-                                                        </button>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ) : (
-                                    laporanList.map((item, idx) => (
-                                        <tr key={item.id} className="hover:bg-slate-50/50 transition-colors">
-                                            <td className="py-4 pl-2 font-medium text-slate-400">{idx + 1}</td>
-                                            <td className="py-4 font-semibold text-slate-800">
-                                                <div className="flex items-center gap-3">
-                                                    <div className="w-9 h-9 rounded-xl bg-blue-50 text-[#0054d6] flex items-center justify-center shrink-0">
-                                                        <span className="material-symbols-outlined text-lg">event_available</span>
-                                                    </div>
-                                                    <div>
-                                                        <div className="font-bold text-slate-800">
-                                                            {item.nama_kegiatan || item.kegiatan?.nama_kegiatan || `Laporan #${item.id}`}
-                                                        </div>
-                                                        <div className="text-xs text-slate-400 line-clamp-1 max-w-xs">
-                                                            {item.ringkasan_pelaksanaan}
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </td>
-                                            <td className="py-4">
-                                                <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">
-                                                    Laporan Pelaksanaan
-                                                </span>
-                                            </td>
-                                            <td className="py-4">
-                                                {item.file_laporan_url ? (
-                                                    (() => {
-                                                        const info = getFileInfo(item.file_laporan_url);
-                                                        return (
-                                                            <a
-                                                                href={item.file_laporan_url}
-                                                                target="_blank"
-                                                                rel="noreferrer"
-                                                                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-semibold border transition-all ${info?.badgeClass}`}
-                                                                title="Buka / Unduh Berkas"
-                                                            >
-                                                                <span className="material-symbols-outlined text-[15px]">{info?.icon}</span>
-                                                                <span>{info?.label}</span>
-                                                            </a>
-                                                        );
-                                                    })()
-                                                ) : (
-                                                    <span className="text-xs text-slate-400 italic">Tanpa berkas</span>
-                                                )}
-                                            </td>
-                                            <td className="py-4">
-                                                <div className="text-slate-800 font-medium">
-                                                    {item.mentor?.name || 'Mentor / Pembina'}
-                                                </div>
-                                                <div className="text-xs text-slate-400">Total Hadir: {item.total_hadir} Siswa</div>
-                                            </td>
-                                            <td className="py-4 text-slate-500 whitespace-nowrap">
-                                                {new Date(item.created_at).toLocaleDateString('id-ID', {
-                                                    day: 'numeric',
-                                                    month: 'short',
-                                                    year: 'numeric',
-                                                })}
-                                            </td>
-                                            <td className="py-4">
-                                                <span className={`px-2.5 py-1 rounded-full text-xs font-semibold border ${showTrash ? 'bg-red-50 text-red-700 border-red-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
-                                                    {showTrash ? 'Di Tong Sampah' : 'Tersimpan'}
-                                                </span>
-                                            </td>
-                                            <td className="py-4 pr-2 text-right whitespace-nowrap">
-                                                {showTrash ? (
-                                                    <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleRestore(item)}
-                                                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-semibold transition-colors"
-                                                            title="Pulihkan data"
-                                                        >
-                                                            <span className="material-symbols-outlined text-[14px]">restore_from_trash</span>
-                                                            <span>Pulihkan</span>
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleForceDelete(item)}
-                                                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-semibold transition-colors"
-                                                            title="Hapus permanen"
-                                                        >
-                                                            <span className="material-symbols-outlined text-[14px]">delete_forever</span>
-                                                            <span>Hapus</span>
-                                                        </button>
-                                                    </div>
-                                                ) : (
-                                                    <div className="inline-flex items-center gap-1.5">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() =>
-                                                                alert(
-                                                                    'Detail Laporan:\n\n' +
-                                                                        item.ringkasan_pelaksanaan +
-                                                                        (item.kendala ? '\n\nKendala: ' + item.kendala : '') +
-                                                                        (item.rekomendasi ? '\n\nRekomendasi: ' + item.rekomendasi : '') +
-                                                                        (item.file_laporan_url ? '\n\nBerkas Dokumen: ' + item.file_laporan_url : '')
-                                                                )
-                                                            }
-                                                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
-                                                        >
-                                                            <span className="material-symbols-outlined text-[16px]">visibility</span>
-                                                            <span>Lihat</span>
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleOpenEdit(item)}
-                                                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#0054d6] text-xs font-semibold transition-colors"
-                                                        >
-                                                            <span className="material-symbols-outlined text-[16px]">edit</span>
-                                                            <span>Edit</span>
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleDelete(item)}
-                                                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold transition-colors"
-                                                        >
-                                                            <span className="material-symbols-outlined text-[16px]">delete</span>
-                                                            <span>Hapus</span>
-                                                        </button>
-                                                    </div>
-                                                )}
-                                            </td>
-                                        </tr>
-                                    ))
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                {/* Arsip Dokumen Pendukung (Non-Trash Mode) */}
-                {!showTrash && filteredDokumen.length > 0 && (
-                    <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100">
-                        <h2 className="text-lg font-bold text-slate-800 mb-4">Dokumen Pendukung Administrasi</h2>
+                    ) : (
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                            {filteredDokumen.map((doc) => (
-                                <div key={doc.id} className="p-4 rounded-2xl border border-slate-100 hover:border-blue-200 transition-all">
-                                    <div className="flex items-center gap-3">
-                                        <div className="w-10 h-10 rounded-xl bg-blue-50 text-[#0054d6] flex items-center justify-center shrink-0">
-                                            <span className="material-symbols-outlined text-xl">description</span>
+                            {filteredTemplates.map((tpl) => (
+                                <div
+                                    key={tpl.id}
+                                    className="bg-[var(--surface)] border border-[var(--border)] rounded-[4px] p-5 flex flex-col justify-between gap-4"
+                                >
+                                    <div className="space-y-2">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="px-2 py-0.5 rounded-[4px] bg-[var(--surface-alt)] border border-[var(--border)] text-[10px] font-semibold uppercase text-[var(--btn-primary)]">
+                                                {tpl.kategori}
+                                            </span>
+                                            <span className="px-2 py-0.5 rounded-[4px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold">
+                                                Template Aktif • v{tpl.versi_aktif}
+                                            </span>
                                         </div>
-                                        <div className="flex-1 min-w-0">
-                                            <h4 className="font-bold text-slate-800 text-sm truncate">{doc.judul}</h4>
-                                            <p className="text-xs text-slate-400 mt-0.5">{doc.tipe} • {doc.ukuran}</p>
-                                        </div>
+                                        <h3 className="font-serif text-xl font-semibold text-[var(--text)]">{tpl.nama}</h3>
+                                        {tpl.deskripsi && <p className="text-xs text-[var(--text-secondary)]">{tpl.deskripsi}</p>}
+                                        <p className="text-[11px] text-[var(--text-secondary)] truncate">
+                                            File: <strong>{tpl.file_name}</strong> • Diperbarui {tpl.updated_at}
+                                        </p>
                                     </div>
-                                    <div className="mt-4 pt-3 border-t border-slate-50 flex items-center justify-between text-xs text-slate-500">
-                                        <span className="font-semibold text-slate-600">{doc.divisi}</span>
-                                        <a
-                                            href={doc.file_url}
-                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold transition-all shadow-sm"
-                                            title="Unduh berkas"
-                                        >
-                                            <span className="material-symbols-outlined text-[15px]">download</span>
-                                            <span>Unduh Berkas</span>
-                                        </a>
+
+                                    <div className="pt-3 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2">
+                                        {tpl.download_url && (
+                                            <a
+                                                href={tpl.download_url}
+                                                className="editorial-btn-primary px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5"
+                                            >
+                                                <Download size={13} /> Unduh Aktif
+                                            </a>
+                                        )}
+                                        {canManage && (
+                                            <div className="flex items-center gap-2 text-xs">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setVersionTarget(tpl)}
+                                                    className="font-semibold text-[var(--btn-primary)] hover:underline"
+                                                >
+                                                    + Versi
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setHistoryTarget(tpl)}
+                                                    className="font-semibold text-[var(--text-secondary)] hover:text-[var(--text)]"
+                                                >
+                                                    Riwayat ({tpl.versions.length})
+                                                </button>
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
                             ))}
                         </div>
+                    )
+                )}
+
+                {/* TAB 2: LAPORAN TERISI */}
+                {tab === 'laporan' && (
+                    <div className="space-y-4">
+                        <div className="flex justify-end">
+                            <a
+                                href={route('dashboard.laporan.export-pdf')}
+                                className="editorial-btn-secondary px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5"
+                            >
+                                <Download size={14} /> Ekspor Rekap PDF
+                            </a>
+                        </div>
+
+                        {filteredLaporan.length === 0 ? (
+                            <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[4px] p-12 text-center text-sm text-[var(--text-secondary)]">
+                                Belum ada laporan terisi.
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                {filteredLaporan.map((lap) => (
+                                    <div key={lap.id} className="bg-[var(--surface)] border border-[var(--border)] rounded-[4px] p-5 flex flex-col justify-between gap-3">
+                                        <div className="space-y-1.5">
+                                            <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold uppercase">
+                                                <span className="text-[var(--accent)]">{lap.kategori}</span>
+                                                <span className="text-[var(--text-secondary)]">{lap.periode || lap.created_at}</span>
+                                            </div>
+                                            <h3 className="font-serif text-xl font-semibold text-[var(--text)]">{lap.nama_kegiatan}</h3>
+                                            <p className="text-xs text-[var(--text-secondary)] line-clamp-3">{lap.ringkasan_pelaksanaan}</p>
+                                            {lap.kegiatan && (
+                                                <p className="text-[11px] text-[var(--btn-primary)]">
+                                                    Tertaut ke kegiatan: {lap.kegiatan.nama_kegiatan}
+                                                </p>
+                                            )}
+                                        </div>
+
+                                        <div className="pt-3 border-t border-[var(--border)] flex items-center justify-between gap-2">
+                                            {lap.download_url ? (
+                                                <a
+                                                    href={lap.download_url}
+                                                    className="editorial-btn-primary px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5"
+                                                >
+                                                    <Download size={13} /> Unduh Berkas
+                                                </a>
+                                            ) : (
+                                                <span className="text-xs text-[var(--text-secondary)]">Tanpa berkas</span>
+                                            )}
+
+                                            {canCrudLaporan && !showTrash && (
+                                                <div className="flex items-center gap-3">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openEditLaporan(lap)}
+                                                        className="text-xs font-semibold text-[var(--btn-primary)] hover:underline cursor-pointer"
+                                                    >
+                                                        Edit
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            if (confirm(`Pindahkan "${lap.nama_kegiatan}" ke Baru Dihapus?`)) {
+                                                                router.delete(route('dashboard.laporan.destroy', lap.id));
+                                                            }
+                                                        }}
+                                                        className="text-xs font-semibold text-red-500 hover:underline cursor-pointer"
+                                                    >
+                                                        Hapus
+                                                    </button>
+                                                </div>
+                                            )}
+                                            {canCrudLaporan && showTrash && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => router.post(route('dashboard.laporan.restore', lap.id))}
+                                                    className="editorial-btn-primary px-3 py-1.5 text-xs font-semibold"
+                                                >
+                                                    Pulihkan
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
                     </div>
                 )}
             </div>
 
-            {/* Modal Upload Laporan */}
-            {showUploadModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-200">
-                    <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-lg w-full shadow-2xl border border-slate-100">
-                        <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                            <div>
-                                <h3 className="text-lg font-bold text-slate-800">Unggah Laporan Kegiatan</h3>
-                                <p className="text-xs text-slate-400">Kirim laporan pertanggungjawaban kegiatan resmi</p>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => setShowUploadModal(false)}
-                                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center"
-                            >
-                                <span className="material-symbols-outlined text-[18px]">close</span>
-                            </button>
+            {/* MODAL UPLOAD TEMPLATE BARU */}
+            {showTemplateModal && (
+                <div className="fixed inset-0 z-[9990] bg-[#0A1128]/75 flex items-center justify-center p-4" onClick={() => setShowTemplateModal(false)}>
+                    <div onClick={(e) => e.stopPropagation()} className="modal-enter w-full max-w-lg bg-[var(--surface)] border border-[var(--border)] rounded-[6px] p-6 space-y-4">
+                        <div className="flex items-center justify-between">
+                            <h3 className="font-serif text-2xl font-semibold text-[var(--text)]">Upload Template Laporan</h3>
+                            <button type="button" onClick={() => setShowTemplateModal(false)}><X size={18} /></button>
                         </div>
-
-                        <form onSubmit={handleCreateSubmit} className="mt-5 flex flex-col gap-4">
+                        <form onSubmit={submitTemplate} className="space-y-3">
                             <div>
-                                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                    Nama Kegiatan <span className="text-red-500">*</span>
-                                </label>
+                                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">Nama Template *</label>
                                 <input
                                     type="text"
-                                    value={createForm.data.nama_kegiatan}
-                                    onChange={(e) => createForm.setData('nama_kegiatan', e.target.value)}
-                                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                    placeholder="Contoh: Kumpul Rutin #12 Robotika"
                                     required
+                                    value={templateForm.data.nama}
+                                    onChange={(e) => templateForm.setData('nama', e.target.value)}
+                                    className="w-full px-3 py-2 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--text)]"
                                 />
-                                {createForm.errors.nama_kegiatan && (
-                                    <p className="text-xs text-red-500 mt-1">{createForm.errors.nama_kegiatan}</p>
-                                )}
                             </div>
-
                             <div>
-                                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                    Ringkasan Pelaksanaan <span className="text-red-500">*</span>
-                                </label>
-                                <textarea
-                                    value={createForm.data.ringkasan_pelaksanaan}
-                                    onChange={(e) => createForm.setData('ringkasan_pelaksanaan', e.target.value)}
-                                    rows={3}
-                                    className="w-full px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                    placeholder="Jelaskan jalannya kegiatan secara garis besar..."
-                                    required
-                                />
-                                {createForm.errors.ringkasan_pelaksanaan && (
-                                    <p className="text-xs text-red-500 mt-1">{createForm.errors.ringkasan_pelaksanaan}</p>
-                                )}
+                                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">Kategori *</label>
+                                <select
+                                    value={templateForm.data.kategori}
+                                    onChange={(e) => templateForm.setData('kategori', e.target.value)}
+                                    className="w-full px-3 py-2 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--text)]"
+                                >
+                                    {kategoriOptions.map((k) => <option key={k} value={k}>{k}</option>)}
+                                </select>
                             </div>
-
-                            <div className="grid grid-cols-2 gap-3">
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                        Total Hadir (Orang)
-                                    </label>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        value={createForm.data.total_hadir}
-                                        onChange={(e) => createForm.setData('total_hadir', parseInt(e.target.value) || 0)}
-                                        className="w-full px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                        Kendala
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={createForm.data.kendala}
-                                        onChange={(e) => createForm.setData('kendala', e.target.value)}
-                                        className="w-full px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                        placeholder="Contoh: Sensor rusak"
-                                    />
-                                </div>
-                            </div>
-
                             <div>
-                                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                    Rekomendasi Kegiatan Berikutnya
-                                </label>
+                                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">Berkas (DOCX, XLSX, PDF — maks 10 MB) *</label>
                                 <input
-                                    type="text"
-                                    value={createForm.data.rekomendasi}
-                                    onChange={(e) => createForm.setData('rekomendasi', e.target.value)}
-                                    className="w-full px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                    placeholder="Contoh: Tambah kuota komponen"
+                                    type="file"
+                                    required
+                                    accept=".docx,.xlsx,.pdf"
+                                    onChange={(e) => templateForm.setData('berkas', e.target.files?.[0] ?? null)}
+                                    className="w-full text-xs text-[var(--text-secondary)]"
                                 />
+                                {templateForm.errors.berkas && <p className="text-xs text-red-500 mt-1">{templateForm.errors.berkas}</p>}
                             </div>
-
-                            <div>
-                                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                    Unggah Berkas Dokumen (Word Docs, Excel, PDF)
-                                </label>
-                                <div className="p-3.5 rounded-2xl border border-dashed border-slate-200 bg-slate-50/70">
-                                    <p className="text-[11px] text-slate-500 mb-2 leading-relaxed">
-                                        Mendukung dokumen Microsoft Word (<strong>.doc, .docx</strong>), Excel Spreadsheet (<strong>.xls, .xlsx</strong>), dan PDF (<strong>.pdf</strong>) hingga maks 20MB.
-                                    </p>
-                                    <input
-                                        type="file"
-                                        accept=".doc,.docx,.xls,.xlsx,.pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/pdf"
-                                        onChange={(e) => {
-                                            if (e.target.files && e.target.files[0]) {
-                                                createForm.setData('berkas', e.target.files[0]);
-                                            }
-                                        }}
-                                        className="w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-[#0054d6] file:text-white hover:file:bg-blue-700 cursor-pointer"
-                                    />
-                                    {createForm.data.berkas && (
-                                        <div className="mt-2.5 flex items-center gap-2 text-xs text-emerald-700 font-medium bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
-                                            <span className="material-symbols-outlined text-[16px]">check_circle</span>
-                                            <span className="truncate">File dipilih: {createForm.data.berkas.name} ({(createForm.data.berkas.size / 1024).toFixed(1)} KB)</span>
-                                        </div>
-                                    )}
-                                    {createForm.errors.berkas && (
-                                        <p className="text-xs text-red-500 mt-1">{createForm.errors.berkas}</p>
-                                    )}
-                                </div>
-                            </div>
-
-                            <div className="flex items-center justify-end gap-3 mt-3">
-                                <button
-                                    type="button"
-                                    onClick={() => setShowUploadModal(false)}
-                                    className="px-5 py-2.5 rounded-xl text-slate-600 hover:bg-slate-100 text-sm font-semibold transition-colors"
-                                >
-                                    Batal
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={createForm.processing}
-                                    className="px-6 py-2.5 rounded-xl bg-[#0054d6] hover:bg-blue-700 text-white text-sm font-semibold shadow-md transition-all disabled:opacity-50"
-                                >
-                                    {createForm.processing ? 'Menyimpan...' : 'Simpan Laporan'}
-                                </button>
-                            </div>
+                            <button type="submit" disabled={templateForm.processing} className="editorial-btn-primary w-full py-2.5 text-xs font-semibold uppercase">
+                                {templateForm.processing ? 'Mengunggah...' : 'Simpan Template'}
+                            </button>
                         </form>
                     </div>
                 </div>
             )}
 
-            {/* Modal Edit Laporan */}
-            {showEditModal && editingItem && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-200">
-                    <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-lg w-full shadow-2xl border border-slate-100">
-                        <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                            <div>
-                                <h3 className="text-lg font-bold text-slate-800">Edit Laporan Pelaksanaan</h3>
-                                <p className="text-xs text-slate-400">Ubah ringkasan, kendala, atau kehadiran kegiatan</p>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setShowEditModal(false);
-                                    setEditingItem(null);
-                                }}
-                                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center"
-                            >
-                                <span className="material-symbols-outlined text-[18px]">close</span>
-                            </button>
+            {/* MODAL UPLOAD VERSI BARU */}
+            {versionTarget && (
+                <div className="fixed inset-0 z-[9990] bg-[#0A1128]/75 flex items-center justify-center p-4" onClick={() => setVersionTarget(null)}>
+                    <div onClick={(e) => e.stopPropagation()} className="modal-enter w-full max-w-md bg-[var(--surface)] border border-[var(--border)] rounded-[6px] p-6 space-y-4">
+                        <div className="flex items-center justify-between">
+                            <h3 className="font-serif text-xl font-semibold text-[var(--text)]">Versi Baru: {versionTarget.nama}</h3>
+                            <button type="button" onClick={() => setVersionTarget(null)}><X size={18} /></button>
                         </div>
-
-                        <form onSubmit={handleEditSubmit} className="mt-5 flex flex-col gap-4">
+                        <form onSubmit={submitVersion} className="space-y-3">
                             <div>
-                                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                    Nama Kegiatan <span className="text-red-500">*</span>
-                                </label>
+                                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">Catatan Pembaruan</label>
                                 <input
                                     type="text"
-                                    value={editForm.data.nama_kegiatan}
-                                    onChange={(e) => editForm.setData('nama_kegiatan', e.target.value)}
-                                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                    placeholder="Contoh: Kumpul Rutin #12 Robotika"
-                                    required
+                                    value={versionForm.data.catatan_versi}
+                                    onChange={(e) => versionForm.setData('catatan_versi', e.target.value)}
+                                    placeholder="Contoh: Tambah tanda tangan pembina"
+                                    className="w-full px-3 py-2 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--text)]"
                                 />
-                                {editForm.errors.nama_kegiatan && (
-                                    <p className="text-xs text-red-500 mt-1">{editForm.errors.nama_kegiatan}</p>
-                                )}
                             </div>
-
                             <div>
-                                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                    Ringkasan Pelaksanaan <span className="text-red-500">*</span>
-                                </label>
-                                <textarea
-                                    value={editForm.data.ringkasan_pelaksanaan}
-                                    onChange={(e) => editForm.setData('ringkasan_pelaksanaan', e.target.value)}
-                                    rows={3}
-                                    className="w-full px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">File Baru (DOCX, XLSX, PDF — maks 10 MB) *</label>
+                                <input
+                                    type="file"
                                     required
+                                    accept=".docx,.xlsx,.pdf"
+                                    onChange={(e) => versionForm.setData('berkas', e.target.files?.[0] ?? null)}
+                                    className="w-full text-xs text-[var(--text-secondary)]"
                                 />
-                                {editForm.errors.ringkasan_pelaksanaan && (
-                                    <p className="text-xs text-red-500 mt-1">{editForm.errors.ringkasan_pelaksanaan}</p>
-                                )}
+                                {versionForm.errors.berkas && <p className="text-xs text-red-500 mt-1">{versionForm.errors.berkas}</p>}
                             </div>
+                            <button type="submit" disabled={versionForm.processing} className="editorial-btn-primary w-full py-2.5 text-xs font-semibold uppercase">
+                                {versionForm.processing ? 'Mengunggah...' : 'Aktifkan Versi Baru'}
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            )}
 
-                            <div className="grid grid-cols-2 gap-3">
+            {/* MODAL RIWAYAT VERSI + KEMBALIKAN */}
+            {historyTarget && (
+                <div className="fixed inset-0 z-[9990] bg-[#0A1128]/75 flex items-center justify-center p-4" onClick={() => setHistoryTarget(null)}>
+                    <div onClick={(e) => e.stopPropagation()} className="modal-enter w-full max-w-lg bg-[var(--surface)] border border-[var(--border)] rounded-[6px] p-6 space-y-4">
+                        <div className="flex items-center justify-between">
+                            <h3 className="font-serif text-xl font-semibold text-[var(--text)]">Riwayat Versi: {historyTarget.nama}</h3>
+                            <button type="button" onClick={() => setHistoryTarget(null)}><X size={18} /></button>
+                        </div>
+                        <div className="divide-y divide-[var(--border)] border border-[var(--border)] rounded-[4px]">
+                            {historyTarget.versions.map((v) => (
+                                <div key={v.id} className="p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                    <div>
+                                        <div className="font-semibold text-[var(--text)] flex items-center gap-1.5">
+                                            <span>v{v.versi} — {v.file_name}</span>
+                                            {v.is_active && (
+                                                <span className="inline-flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-300">
+                                                    <CheckCircle2 size={12} /> Aktif
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="text-[var(--text-secondary)]">{v.catatan_versi} • {v.uploaded_by} • {v.created_at}</div>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <a href={v.download_url} className="text-[var(--btn-primary)] font-semibold hover:underline">Unduh</a>
+                                        {!v.is_active && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    router.post(
+                                                        route('dashboard.laporan.template.versi.activate', [historyTarget.id, v.id]),
+                                                        {},
+                                                        { onSuccess: () => setHistoryTarget(null) },
+                                                    );
+                                                }}
+                                                className="editorial-btn-secondary px-2.5 py-1 text-[11px] font-semibold"
+                                            >
+                                                Kembalikan
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* MODAL UNGGAH LAPORAN TERISI */}
+            {showLaporanModal && (
+                <div className="fixed inset-0 z-[9990] bg-[#0A1128]/75 flex items-center justify-center p-4" onClick={() => setShowLaporanModal(false)}>
+                    <div onClick={(e) => e.stopPropagation()} className="modal-enter w-full max-w-lg max-h-[90vh] overflow-y-auto bg-[var(--surface)] border border-[var(--border)] rounded-[6px] p-6 space-y-4">
+                        <div className="flex items-center justify-between">
+                            <h3 className="font-serif text-2xl font-semibold text-[var(--text)]">
+                                {editingLaporan ? 'Edit Laporan / Proposal' : 'Unggah Hasil Laporan / Proposal'}
+                            </h3>
+                            <button type="button" onClick={() => setShowLaporanModal(false)}><X size={18} /></button>
+                        </div>
+                        <form onSubmit={submitLaporan} className="space-y-3">
+                            <div>
+                                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">Judul Laporan / Proposal *</label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={laporanForm.data.nama_kegiatan}
+                                    onChange={(e) => laporanForm.setData('nama_kegiatan', e.target.value)}
+                                    className="w-full px-3 py-2 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--text)]"
+                                />
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
-                                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                        Total Hadir (Orang)
-                                    </label>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        value={editForm.data.total_hadir}
-                                        onChange={(e) => editForm.setData('total_hadir', parseInt(e.target.value) || 0)}
-                                        className="w-full px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                    />
+                                    <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">Kategori</label>
+                                    <select
+                                        value={laporanForm.data.kategori}
+                                        onChange={(e) => laporanForm.setData('kategori', e.target.value)}
+                                        className="w-full px-3 py-2 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--text)]"
+                                    >
+                                        {kategoriOptions.map((k) => <option key={k} value={k}>{k}</option>)}
+                                    </select>
                                 </div>
                                 <div>
-                                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                        Kendala
-                                    </label>
+                                    <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">Waktu / Bulan</label>
                                     <input
                                         type="text"
-                                        value={editForm.data.kendala}
-                                        onChange={(e) => editForm.setData('kendala', e.target.value)}
-                                        className="w-full px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                                        placeholder="Contoh: Desember 2026"
+                                        value={laporanForm.data.periode}
+                                        onChange={(e) => laporanForm.setData('periode', e.target.value)}
+                                        className="w-full px-3 py-2 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--text)]"
                                     />
                                 </div>
                             </div>
-
                             <div>
-                                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                    Rekomendasi Kegiatan Berikutnya
-                                </label>
-                                <input
-                                    type="text"
-                                    value={editForm.data.rekomendasi}
-                                    onChange={(e) => editForm.setData('rekomendasi', e.target.value)}
-                                    className="w-full px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">Tautkan ke Kegiatan (Opsional)</label>
+                                <select
+                                    value={laporanForm.data.kegiatan_id}
+                                    onChange={(e) => laporanForm.setData('kegiatan_id', e.target.value)}
+                                    className="w-full px-3 py-2 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--text)]"
+                                >
+                                    <option value="">-- Tidak ditautkan --</option>
+                                    {kegiatanList.map((k) => <option key={k.id} value={k.id}>{k.nama_kegiatan}</option>)}
+                                </select>
+                            </div>
+                            <div>
+                                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">Ringkasan Pelaksanaan *</label>
+                                <textarea
+                                    rows={3}
+                                    required
+                                    value={laporanForm.data.ringkasan_pelaksanaan}
+                                    onChange={(e) => laporanForm.setData('ringkasan_pelaksanaan', e.target.value)}
+                                    className="w-full px-3 py-2 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--text)]"
                                 />
                             </div>
-
                             <div>
-                                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                    Berkas Dokumen Laporan (Word Docs, Excel, PDF)
-                                </label>
-                                <div className="p-3.5 rounded-2xl border border-dashed border-slate-200 bg-slate-50/70">
-                                    {editingItem.file_laporan_url && (
-                                        <div className="mb-2 pb-2 border-b border-slate-200 flex items-center justify-between">
-                                            <div className="flex items-center gap-1.5 text-xs text-slate-600 truncate">
-                                                <span className="material-symbols-outlined text-[16px] text-blue-600">attachment</span>
-                                                <span className="truncate">Berkas lampiran aktif:</span>
-                                            </div>
-                                            <a
-                                                href={editingItem.file_laporan_url}
-                                                target="_blank"
-                                                rel="noreferrer"
-                                                className="text-xs font-semibold text-[#0054d6] hover:underline shrink-0 ml-2"
-                                            >
-                                                Lihat / Unduh
-                                            </a>
-                                        </div>
-                                    )}
-                                    <p className="text-[11px] text-slate-500 mb-2 leading-relaxed">
-                                        Pilih file baru jika ingin mengganti dokumen Word (<strong>.doc, .docx</strong>), Excel (<strong>.xls, .xlsx</strong>), atau PDF (<strong>.pdf</strong>). Maks 20MB.
-                                    </p>
-                                    <input
-                                        type="file"
-                                        accept=".doc,.docx,.xls,.xlsx,.pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/pdf"
-                                        onChange={(e) => {
-                                            if (e.target.files && e.target.files[0]) {
-                                                editForm.setData('berkas', e.target.files[0]);
-                                            }
-                                        }}
-                                        className="w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-[#0054d6] file:text-white hover:file:bg-blue-700 cursor-pointer"
-                                    />
-                                    {editForm.data.berkas && (
-                                        <div className="mt-2.5 flex items-center gap-2 text-xs text-emerald-700 font-medium bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
-                                            <span className="material-symbols-outlined text-[16px]">check_circle</span>
-                                            <span className="truncate">File baru: {editForm.data.berkas.name} ({(editForm.data.berkas.size / 1024).toFixed(1)} KB)</span>
-                                        </div>
-                                    )}
-                                    {editForm.errors.berkas && (
-                                        <p className="text-xs text-red-500 mt-1">{editForm.errors.berkas}</p>
-                                    )}
-                                </div>
+                                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">Berkas Laporan (DOCX, XLSX, PDF — maks 10 MB)</label>
+                                <input
+                                    type="file"
+                                    accept=".docx,.xlsx,.pdf"
+                                    onChange={(e) => laporanForm.setData('berkas', e.target.files?.[0] ?? null)}
+                                    className="w-full text-xs text-[var(--text-secondary)]"
+                                />
+                                {laporanForm.errors.berkas && <p className="text-xs text-red-500 mt-1">{laporanForm.errors.berkas}</p>}
                             </div>
-
-                            <div className="flex items-center justify-end gap-3 mt-3">
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setShowEditModal(false);
-                                        setEditingItem(null);
-                                    }}
-                                    className="px-5 py-2.5 rounded-xl text-slate-600 hover:bg-slate-100 text-sm font-semibold transition-colors"
-                                >
-                                    Batal
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={editForm.processing}
-                                    className="px-6 py-2.5 rounded-xl bg-[#0054d6] hover:bg-blue-700 text-white text-sm font-semibold shadow-md transition-all disabled:opacity-50"
-                                >
-                                    {editForm.processing ? 'Menyimpan Perubahan...' : 'Simpan Perubahan'}
-                                </button>
-                            </div>
+                            <button type="submit" disabled={laporanForm.processing} className="editorial-btn-primary w-full py-2.5 text-xs font-semibold uppercase">
+                                {laporanForm.processing ? 'Mengunggah...' : 'Simpan Laporan'}
+                            </button>
                         </form>
                     </div>
                 </div>

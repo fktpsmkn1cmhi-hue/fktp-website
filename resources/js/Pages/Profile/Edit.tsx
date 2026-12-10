@@ -30,7 +30,7 @@ export default function Edit({
                                     Edit Data Diri, Keahlian &amp; Upload Portofolio
                                 </h3>
                                 <p className="text-sm text-gray-600 mt-0.5">
-                                    Unggah portofolio (PDF, gambar, video maks 1 menit, atau tautan), ubah foto, keahlian, dan pengalaman Anda.
+                                    Unggah portofolio (PDF, gambar, atau tautan), ubah keahlian, bio, dan pengalaman organisasi Anda.
                                 </p>
                             </div>
                             <Link

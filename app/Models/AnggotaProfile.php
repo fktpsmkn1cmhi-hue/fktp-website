@@ -42,6 +42,9 @@ class AnggotaProfile extends Model
         'bio',
         'pengalaman',
         'keahlian',
+        'email_kontak',
+        'tampilkan_email',
+        'tampilkan_tanggal_lahir',
         'onboarding_completed',
     ];
 
@@ -53,6 +56,8 @@ class AnggotaProfile extends Model
             'angkatan_sekolah' => 'integer',
             'tahun_angkatan' => 'integer',
             'tahun_kelulusan' => 'integer',
+            'tampilkan_email' => 'boolean',
+            'tampilkan_tanggal_lahir' => 'boolean',
             'onboarding_completed' => 'boolean',
         ];
     }

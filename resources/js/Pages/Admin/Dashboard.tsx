@@ -29,8 +29,9 @@ interface CalonAnggota {
     nama_lengkap: string;
     no_hp: string;
     email: string | null;
-    kelas: string;
+    kelas: string | null;
     jurusan: string | null;
+    angkatan_sekolah?: number | null;
     alasan_gabung: string;
     status: string;
     created_at: string;
@@ -77,7 +78,6 @@ interface Props {
     }[];
     aktivitasTerbaru: AktivitasItem[];
     calonAnggotaPending: CalonAnggota[];
-    usersForVerification?: VerificationUserItem[];
     changeRequests?: {
         id: number;
         user_id: number;
@@ -96,14 +96,12 @@ export default function AdminDashboard({
     kehadiranStatistik,
     aktivitasTerbaru = [],
     calonAnggotaPending = [],
-    usersForVerification = [],
     changeRequests = [],
 }: Props) {
     const [searchQuery, setSearchQuery] = useState('');
     const [processingId, setProcessingId] = useState<number | null>(null);
-    const [verifyingId, setVerifyingId] = useState<number | null>(null);
+    const [detailCalon, setDetailCalon] = useState<CalonAnggota | null>(null);
     const [changeReqId, setChangeReqId] = useState<number | null>(null);
-    const [verifyFilter, setVerifyFilter] = useState<'all' | 'pending' | 'verified'>('all');
     const [activityPage, setActivityPage] = useState(1);
     const [showAllActivities, setShowAllActivities] = useState(false);
     const itemsPerPage = 10;
@@ -134,47 +132,6 @@ export default function AdminDashboard({
         );
     };
 
-    const handleToggleVerification = (user: VerificationUserItem) => {
-        if (verifyingId !== null) {
-            return;
-        }
-        const actionLabel = user.is_verified ? 'mencabut verifikasi' : 'memverifikasi';
-        if (!confirm(`Apakah Anda yakin ingin ${actionLabel} akun ${user.name}?`)) {
-            return;
-        }
-
-        setVerifyingId(user.id);
-        const targetRoute = user.is_verified
-            ? route('admin.users.unverify', user.id)
-            : route('admin.users.verify', user.id);
-
-        router.post(
-            targetRoute,
-            {},
-            {
-                preserveScroll: true,
-                onFinish: () => setVerifyingId(null),
-            }
-        );
-    };
-
-    const filteredVerificationUsers = usersForVerification.filter((u) => {
-        const matchesFilter =
-            verifyFilter === 'all' ||
-            (verifyFilter === 'verified' && u.is_verified) ||
-            (verifyFilter === 'pending' && !u.is_verified);
-
-        const q = searchQuery.trim().toLowerCase();
-        const matchesSearch =
-            !q ||
-            u.name.toLowerCase().includes(q) ||
-            (u.email ?? '').toLowerCase().includes(q) ||
-            u.divisi.toLowerCase().includes(q) ||
-            u.angkatan.toLowerCase().includes(q);
-
-        return matchesFilter && matchesSearch;
-    });
-
     const filteredAktivitas = aktivitasTerbaru.filter(
         (item) =>
             item.nama.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -200,7 +157,7 @@ export default function AdminDashboard({
                                 FKTP SMKN 1 Cimahi
                             </span>
                             <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-secondary)]">
-                                Periode Tahun 2026
+                                Tahun 2026
                             </span>
                         </div>
                         <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-[var(--text)]">
@@ -315,9 +272,17 @@ export default function AdminDashboard({
                                 <div key={calon.id} className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                     <div className="space-y-1">
                                         <div className="flex flex-wrap items-center gap-2">
-                                            <p className="font-semibold text-[var(--text)] text-sm">{calon.nama_lengkap}</p>
+                                            <button
+                                                type="button"
+                                                onClick={() => setDetailCalon(calon)}
+                                                className="font-semibold text-[var(--text)] hover:text-[var(--btn-primary)] hover:underline text-sm text-left cursor-pointer"
+                                            >
+                                                {calon.nama_lengkap}
+                                            </button>
                                             <span className="font-mono text-[10px] uppercase text-[var(--btn-primary)] bg-[var(--surface-alt)] border border-[var(--border)] px-2 py-0.5 rounded-[4px]">
-                                                {calon.kelas}
+                                                {calon.angkatan_sekolah
+                                                    ? `Angkatan @${calon.angkatan_sekolah}`
+                                                    : calon.kelas || 'Calon Anggota'}
                                             </span>
                                             {calon.jurusan && (
                                                 <span className="text-xs text-[var(--text-secondary)]">({calon.jurusan})</span>
@@ -331,12 +296,19 @@ export default function AdminDashboard({
                                         </p>
                                     </div>
 
-                                    <div className="flex items-center gap-2 shrink-0">
+                                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                        <button
+                                            type="button"
+                                            onClick={() => setDetailCalon(calon)}
+                                            className="px-3 py-2 rounded-[4px] border border-[var(--border)] bg-[var(--bg)] hover:border-[var(--btn-primary)] text-[var(--text)] font-mono text-[11px] uppercase tracking-[0.08em] transition-colors cursor-pointer"
+                                        >
+                                            Detail
+                                        </button>
                                         <button
                                             type="button"
                                             disabled={processingId === calon.id}
                                             onClick={() => handleKonfirmasi(calon.id, 'terima')}
-                                            className="px-3.5 py-2 rounded-[4px] bg-[#047857] hover:bg-[#065f46] text-white font-mono text-[11px] uppercase tracking-[0.1em] transition-colors disabled:opacity-50 inline-flex items-center gap-1.5"
+                                            className="px-3.5 py-2 rounded-[4px] bg-[#047857] hover:bg-[#065f46] text-white font-mono text-[11px] uppercase tracking-[0.1em] transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
                                         >
                                             <CheckCircle2 size={14} />
                                             <span>Terima</span>
@@ -356,99 +328,6 @@ export default function AdminDashboard({
                         </div>
                     </div>
                 )}
-
-                {/* Verifikasi Akun Akses Portofolio */}
-                <div className="bg-[var(--surface)] rounded-[4px] p-6 border border-[var(--border)]">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-[var(--border)]">
-                        <div>
-                            <h3 className="font-serif text-2xl font-semibold text-[var(--text)]">
-                                Verifikasi Akun &amp; Akses Portofolio
-                            </h3>
-                            <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                                Hanya menampilkan akun user/anggota yang mengajukan permintaan verifikasi akses portofolio atau sudah terverifikasi.
-                            </p>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                            {(['all', 'pending', 'verified'] as const).map((tab) => (
-                                <button
-                                    key={tab}
-                                    type="button"
-                                    onClick={() => setVerifyFilter(tab)}
-                                    className={`px-3 py-1.5 rounded-[4px] font-mono text-[10px] uppercase tracking-[0.08em] border transition-colors ${
-                                        verifyFilter === tab
-                                            ? 'bg-[var(--btn-primary)] text-[var(--btn-primary-text)] border-[var(--btn-primary)] font-semibold'
-                                            : 'border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--btn-primary)]'
-                                    }`}
-                                >
-                                    {tab === 'all' ? 'Semua' : tab === 'pending' ? 'Menunggu' : 'Terverifikasi'}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    {filteredVerificationUsers.length === 0 ? (
-                        <p className="py-8 text-center text-xs text-[var(--text-secondary)]">
-                            Tidak ada akun yang cocok dengan filter saat ini.
-                        </p>
-                    ) : (
-                        <div className="divide-y divide-[var(--border)] max-h-[380px] overflow-y-auto">
-                            {filteredVerificationUsers.map((u) => (
-                                <div
-                                    key={u.id}
-                                    className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                                >
-                                    <div className="min-w-0">
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <span className="font-semibold text-sm text-[var(--text)] truncate">
-                                                {u.name}
-                                            </span>
-                                            <span className="font-mono text-[10px] uppercase px-2 py-0.5 rounded-[4px] border border-[var(--border)] bg-[var(--bg)] text-[var(--text-secondary)]">
-                                                {u.role}
-                                            </span>
-                                            <span
-                                                className={`font-mono text-[10px] uppercase px-2 py-0.5 rounded-[4px] border ${
-                                                    u.is_verified
-                                                        ? 'border-[#047857]/40 bg-[#047857]/10 text-[#047857] dark:text-[#39FF88]'
-                                                        : 'border-amber-500/40 bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300'
-                                                }`}
-                                            >
-                                                {u.is_verified ? 'Terverifikasi' : 'Menunggu Verifikasi'}
-                                            </span>
-                                        </div>
-                                        <p className="text-xs text-[var(--text-secondary)] mt-0.5 truncate">
-                                            {u.email || 'Tanpa email'} • {u.divisi} • Angkatan {u.angkatan}
-                                            {u.verified_at ? ` • Diverifikasi ${u.verified_at}` : ''}
-                                        </p>
-                                        {u.verification_reason && (
-                                            <p className="text-xs text-[var(--text)] mt-1.5 px-2.5 py-1.5 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] leading-relaxed">
-                                                <span className="font-semibold text-[var(--accent)]">Alasan: </span>
-                                                {u.verification_reason}
-                                            </p>
-                                        )}
-                                    </div>
-                                    <div className="shrink-0">
-                                        <button
-                                            type="button"
-                                            disabled={verifyingId === u.id}
-                                            onClick={() => handleToggleVerification(u)}
-                                            className={`px-3.5 py-2 rounded-[4px] font-mono text-[10px] uppercase tracking-[0.08em] font-semibold transition-colors disabled:opacity-50 ${
-                                                u.is_verified
-                                                    ? 'border border-red-600/40 bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300 hover:bg-red-100'
-                                                    : 'bg-[#047857] hover:bg-[#065f46] text-white'
-                                            }`}
-                                        >
-                                            {verifyingId === u.id
-                                                ? 'Memproses...'
-                                                : u.is_verified
-                                                    ? 'Cabut Verifikasi'
-                                                    : 'Verifikasi Akun'}
-                                        </button>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </div>
 
                 {/* Pengajuan Izin Perubahan Profil / Keahlian / Portofolio */}
                 {changeRequests.length > 0 && (
@@ -721,6 +600,115 @@ export default function AdminDashboard({
                     </div>
                 </div>
             </div>
+            {/* Modal Detail Calon Anggota */}
+            {detailCalon && (
+                <div
+                    className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+                    onClick={() => setDetailCalon(null)}
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full max-w-lg bg-[var(--surface)] border border-[var(--border)] rounded-[6px] p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+                    >
+                        <div className="flex items-start justify-between gap-3 border-b border-[var(--border)] pb-3">
+                            <div>
+                                <span className="text-[10px] font-mono uppercase tracking-[0.08em] text-[var(--accent)]">
+                                    Detail Pendaftar Calon Anggota
+                                </span>
+                                <h3 className="font-serif text-2xl font-semibold text-[var(--text)] mt-0.5">
+                                    {detailCalon.nama_lengkap}
+                                </h3>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setDetailCalon(null)}
+                                className="p-1 text-[var(--text-secondary)] hover:text-[var(--text)] cursor-pointer"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        <dl className="divide-y divide-[var(--border)] border border-[var(--border)] rounded-[4px] bg-[var(--bg)] text-xs">
+                            <div className="px-3.5 py-2.5 grid grid-cols-12 gap-2">
+                                <dt className="col-span-4 font-semibold uppercase text-[var(--text-secondary)]">Nama Lengkap</dt>
+                                <dd className="col-span-8 font-medium text-[var(--text)]">{detailCalon.nama_lengkap}</dd>
+                            </div>
+                            <div className="px-3.5 py-2.5 grid grid-cols-12 gap-2">
+                                <dt className="col-span-4 font-semibold uppercase text-[var(--text-secondary)]">Angkatan Sekolah</dt>
+                                <dd className="col-span-8 font-medium text-[var(--text)]">
+                                    {detailCalon.angkatan_sekolah ? `Angkatan @${detailCalon.angkatan_sekolah}` : detailCalon.kelas || '-'}
+                                </dd>
+                            </div>
+                            <div className="px-3.5 py-2.5 grid grid-cols-12 gap-2">
+                                <dt className="col-span-4 font-semibold uppercase text-[var(--text-secondary)]">Jurusan</dt>
+                                <dd className="col-span-8 font-medium text-[var(--text)]">{detailCalon.jurusan || '-'}</dd>
+                            </div>
+                            <div className="px-3.5 py-2.5 grid grid-cols-12 gap-2">
+                                <dt className="col-span-4 font-semibold uppercase text-[var(--text-secondary)]">Email</dt>
+                                <dd className="col-span-8 font-medium text-[var(--text)] break-all">{detailCalon.email || '-'}</dd>
+                            </div>
+                            <div className="px-3.5 py-2.5 grid grid-cols-12 gap-2">
+                                <dt className="col-span-4 font-semibold uppercase text-[var(--text-secondary)]">No. WhatsApp</dt>
+                                <dd className="col-span-8 font-medium text-[var(--text)] flex items-center gap-2">
+                                    <span>{detailCalon.no_hp || '-'}</span>
+                                    {detailCalon.no_hp && (
+                                        <a
+                                            href={`https://wa.me/${detailCalon.no_hp.replace(/\D/g, '').replace(/^0/, '62')}`}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="text-[var(--btn-primary)] hover:underline"
+                                        >
+                                            Chat WA
+                                        </a>
+                                    )}
+                                </dd>
+                            </div>
+                            {detailCalon.created_at && (
+                                <div className="px-3.5 py-2.5 grid grid-cols-12 gap-2">
+                                    <dt className="col-span-4 font-semibold uppercase text-[var(--text-secondary)]">Tanggal Daftar</dt>
+                                    <dd className="col-span-8 font-medium text-[var(--text)]">
+                                        {new Date(detailCalon.created_at).toLocaleString('id-ID')}
+                                    </dd>
+                                </div>
+                            )}
+                        </dl>
+
+                        <div className="space-y-1.5">
+                            <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]">
+                                Alasan Bergabung
+                            </div>
+                            <div className="p-3 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] text-xs text-[var(--text)] leading-relaxed whitespace-pre-line">
+                                {detailCalon.alasan_gabung}
+                            </div>
+                        </div>
+
+                        <div className="pt-3 border-t border-[var(--border)] flex justify-end gap-2">
+                            <button
+                                type="button"
+                                disabled={processingId === detailCalon.id}
+                                onClick={() => {
+                                    handleKonfirmasi(detailCalon.id, 'tolak');
+                                    setDetailCalon(null);
+                                }}
+                                className="px-4 py-2 rounded-[4px] border border-red-600/40 bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300 text-xs font-semibold uppercase cursor-pointer"
+                            >
+                                Tolak
+                            </button>
+                            <button
+                                type="button"
+                                disabled={processingId === detailCalon.id}
+                                onClick={() => {
+                                    handleKonfirmasi(detailCalon.id, 'terima');
+                                    setDetailCalon(null);
+                                }}
+                                className="px-4 py-2 rounded-[4px] bg-[#047857] hover:bg-[#065f46] text-white text-xs font-semibold uppercase cursor-pointer"
+                            >
+                                Terima Anggota
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </DashboardLayout>
     );
 }

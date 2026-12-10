@@ -57,7 +57,7 @@ class AnggotaDashboardController extends Controller
         $query = User::has('anggotaProfile')->with('anggotaProfile');
 
         if ($showTrash) {
-            $query->onlyTrashed()->latest('deleted_at');
+            $query->ownedTrash($request->user()->id)->latest('deleted_at');
         }
 
         if ($roleFilter && in_array($roleFilter, ['admin', 'pengurus', 'mentor', 'anggota'])) {
@@ -95,7 +95,7 @@ class AnggotaDashboardController extends Controller
         };
 
         $anggotaList = $query->paginate(10)->withQueryString();
-        $trashCount = User::onlyTrashed()->where('role', 'anggota')->count();
+        $trashCount = User::ownedTrash($request->user()->id)->where('role', 'anggota')->count();
 
         $stats = [
             'total_anggota' => User::where('role', Role::Anggota)->has('anggotaProfile')->count(),
@@ -396,10 +396,10 @@ class AnggotaDashboardController extends Controller
     {
         $this->authorizeManage($request->user());
 
-        $user = User::onlyTrashed()->findOrFail($id);
+        $user = User::ownedTrash($request->user()->id)->findOrFail($id);
         $name = $user->name;
         $user->restore();
-        PendaftaranCalonAnggota::onlyTrashed()->where('user_id', $user->id)->restore();
+        PendaftaranCalonAnggota::ownedTrash($request->user()->id)->where('user_id', $user->id)->restore();
 
         ActivityLogger::log(
             'Anggota',
@@ -415,7 +415,7 @@ class AnggotaDashboardController extends Controller
     {
         $this->authorizeManage($request->user());
 
-        $user = User::onlyTrashed()->findOrFail($id);
+        $user = User::ownedTrash($request->user()->id)->findOrFail($id);
         $name = $user->name;
         $this->deleteLocalAvatar($user->avatar_url);
         $user->anggotaProfile()?->delete();

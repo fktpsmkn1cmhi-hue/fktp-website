@@ -9,6 +9,7 @@ interface TrashItem {
     judul: string;
     deskripsi: string | null;
     dihapus_pada: string;
+    sisa_hari?: number;
 }
 
 interface Props {
@@ -25,34 +26,44 @@ interface Props {
         mentor: number;
         kumpul_rutin: number;
         notulensi: number;
+        pemasukan?: number;
+        pengeluaran?: number;
+        libur_kas?: number;
     };
     activeTab?: string;
     canManage: boolean;
 }
 
-export default function TongSampahIndex({ items = [], stats, canManage = false }: Props) {
+export default function TongSampahIndex({ items = [], stats }: Props) {
     const [selectedTab, setSelectedTab] = useState<string>('semua');
     const [searchQuery, setSearchQuery] = useState('');
     const [processingId, setProcessingId] = useState<string | null>(null);
 
     const tabs = [
-        { key: 'semua', label: 'Semua Baru Dihapus', count: stats.total },
+        { key: 'semua', label: 'Semua', count: stats.total },
+        { key: 'pemasukan', label: 'Pemasukan Kas', count: stats.pemasukan || 0 },
+        { key: 'pengeluaran', label: 'Pengeluaran Kas', count: stats.pengeluaran || 0 },
+        { key: 'libur-kas', label: 'Libur Kas', count: stats.libur_kas || 0 },
         { key: 'laporan', label: 'Laporan', count: stats.laporan },
         { key: 'materi', label: 'Materi', count: stats.materi },
         { key: 'dokumentasi', label: 'Dokumentasi', count: stats.dokumentasi },
         { key: 'berita', label: 'Berita', count: stats.berita },
+        { key: 'notulensi', label: 'Notulensi', count: stats.notulensi },
         { key: 'anggota', label: 'Anggota', count: stats.anggota },
         { key: 'pengurus', label: 'Pengurus', count: stats.pengurus || 0 },
         { key: 'mentor', label: 'Mentor', count: stats.mentor },
+        { key: 'kredensial', label: 'Kredensial', count: stats.kredensial },
         { key: 'kumpul-rutin', label: 'Kumpul Rutin', count: stats.kumpul_rutin },
     ];
 
     const filteredItems = items.filter((item) => {
         const matchesTab = selectedTab === 'semua' || item.modul === selectedTab;
+        const q = searchQuery.trim().toLowerCase();
         const matchesSearch =
-            item.judul.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            (item.deskripsi && item.deskripsi.toLowerCase().includes(searchQuery.toLowerCase())) ||
-            item.modul_label.toLowerCase().includes(searchQuery.toLowerCase());
+            !q ||
+            item.judul.toLowerCase().includes(q) ||
+            (item.deskripsi && item.deskripsi.toLowerCase().includes(q)) ||
+            item.modul_label.toLowerCase().includes(q);
         return matchesTab && matchesSearch;
     });
 
@@ -63,262 +74,161 @@ export default function TongSampahIndex({ items = [], stats, canManage = false }
             route('dashboard.tong-sampah.restore', { modul: item.modul, id: item.id }),
             {},
             {
+                preserveScroll: true,
                 onFinish: () => setProcessingId(null),
-            }
+            },
         );
     };
 
     const handleForceDelete = (item: TrashItem) => {
         if (
             !confirm(
-                `PERINGATAN: Apakah Anda yakin ingin MENGHAPUS PERMANEN "${item.judul}"?\n\nData yang dihapus permanen tidak dapat dikembalikan lagi!`
+                `PERINGATAN: Yakin ingin MENGHAPUS PERMANEN "${item.judul}"?\n\nData yang dihapus permanen tidak dapat dikembalikan lagi.`,
             )
         ) {
             return;
         }
         setProcessingId(`force-${item.modul}-${item.id}`);
-        router.delete(
-            route('dashboard.tong-sampah.force-delete', { modul: item.modul, id: item.id }),
-            {
-                onFinish: () => setProcessingId(null),
-            }
-        );
+        router.delete(route('dashboard.tong-sampah.force-delete', { modul: item.modul, id: item.id }), {
+            preserveScroll: true,
+            onFinish: () => setProcessingId(null),
+        });
     };
 
     const handleEmptyAll = () => {
         if (
             !confirm(
-                'PERINGATAN KRUSIAL:\nApakah Anda yakin ingin MENGOSONGKAN SELURUH ISI TONG SAMPAH?\n\nSemua data di tong sampah akan dihapus secara permanen dan tidak bisa dipulihkan!'
+                'PERINGATAN: Kosongkan seluruh isi Baru Dihapus milik akun Anda?\n\nSemua item yang Anda hapus akan dihapus permanen dan tidak dapat dipulihkan.',
             )
         ) {
             return;
         }
-        router.post(route('dashboard.tong-sampah.empty'));
-    };
-
-    const getModulColor = (modul: string) => {
-        switch (modul) {
-            case 'laporan':
-                return 'bg-blue-50 text-blue-700 border-blue-200';
-            case 'materi':
-                return 'bg-indigo-50 text-indigo-700 border-indigo-200';
-            case 'dokumentasi':
-                return 'bg-amber-50 text-amber-700 border-amber-200';
-            case 'berita':
-                return 'bg-rose-50 text-rose-700 border-rose-200';
-            case 'anggota':
-                return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-            case 'pengurus':
-                return 'bg-amber-50 text-amber-700 border-amber-200';
-            case 'kredensial':
-                return 'bg-cyan-50 text-cyan-700 border-cyan-200';
-            case 'mentor':
-                return 'bg-purple-50 text-purple-700 border-purple-200';
-            case 'kumpul-rutin':
-                return 'bg-sky-50 text-sky-700 border-sky-200';
-            case 'notulensi':
-                return 'bg-teal-50 text-teal-700 border-teal-200';
-            default:
-                return 'bg-slate-50 text-slate-700 border-slate-200';
-        }
+        router.post(route('dashboard.tong-sampah.empty'), {}, { preserveScroll: true });
     };
 
     return (
-        <DashboardLayout title="Baru Dihapus">
-            <Head title="Baru Dihapus - Dashboard FKTP" />
+        <DashboardLayout title="Baru Dihapus" description="Item yang Anda hapus disimpan pribadi selama 30 hari sebelum dihapus permanen secara otomatis.">
+            <Head title="Baru Dihapus - FKTP SMKN 1 Cimahi" />
 
-            <div className="flex flex-col gap-6">
-                {/* Header Section */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white rounded-3xl p-6 shadow-sm border border-slate-100">
+            <div className="space-y-6">
+                {/* Header */}
+                <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[4px] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
-                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-50 text-red-700 text-xs font-semibold mb-2">
-                            <span className="material-symbols-outlined text-[15px]">delete</span>
-                            <span>Recycle Bin & Pemulihan Data</span>
+                        <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)]">
+                            Baru Dihapus Pribadi (Otomatis Terhapus Permanen Setelah 30 Hari)
                         </div>
-                        <h1 className="text-2xl sm:text-3xl font-bold text-slate-800 tracking-tight">
-                            Baru Dihapus
+                        <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[var(--text)] mt-1">
+                            Baru Dihapus ({stats.total})
                         </h1>
-                        <p className="text-sm sm:text-base text-slate-500 mt-1">
-                            Data yang dihapus dari modul dashboard disimpan di sini. Anda dapat memulihkannya (restore) atau menghapusnya secara permanen.
+                        <p className="text-xs text-[var(--text-secondary)] mt-1">
+                            Hanya menampilkan item yang dihapus oleh akun Anda sendiri. Akun lain tidak dapat melihat, memulihkan, atau menghapus item di sini.
                         </p>
                     </div>
 
-                    {canManage && stats.total > 0 && (
+                    {stats.total > 0 && (
                         <button
                             type="button"
                             onClick={handleEmptyAll}
-                            className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm shadow-md shadow-red-500/20 transition-all active:scale-95 shrink-0"
+                            className="px-4 py-2.5 rounded-[4px] bg-red-600 hover:bg-red-700 text-white text-xs font-semibold uppercase tracking-[0.06em] shrink-0 cursor-pointer"
                         >
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    strokeWidth="2"
-                                    d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                                />
-                            </svg>
-                            <span>Kosongkan Tong Sampah</span>
+                            Kosongkan Baru Dihapus Saya
                         </button>
                     )}
                 </div>
 
-                {/* Quick Stats Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
-                            <span className="material-symbols-outlined text-2xl">auto_delete</span>
-                        </div>
-                        <div>
-                            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Sampah</div>
-                            <div className="text-2xl font-black text-slate-800 mt-0.5">{stats.total} Item</div>
-                        </div>
-                    </div>
-
-                    <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                            <span className="material-symbols-outlined text-2xl">description</span>
-                        </div>
-                        <div>
-                            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Laporan & Materi</div>
-                            <div className="text-2xl font-black text-slate-800 mt-0.5">{stats.laporan + stats.materi} Item</div>
-                        </div>
-                    </div>
-
-                    <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                            <span className="material-symbols-outlined text-2xl">group_remove</span>
-                        </div>
-                        <div>
-                            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Akun & Member</div>
-                            <div className="text-2xl font-black text-slate-800 mt-0.5">{stats.anggota + stats.kredensial + stats.mentor} Item</div>
-                        </div>
-                    </div>
-
-                    <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
-                            <span className="material-symbols-outlined text-2xl">event_busy</span>
-                        </div>
-                        <div>
-                            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Kegiatan & Berita</div>
-                            <div className="text-2xl font-black text-slate-800 mt-0.5">{stats.kumpul_rutin + stats.notulensi + stats.berita} Item</div>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Filter Tabs & Search Row */}
+                {/* Filter Jenis Item & Pencarian */}
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
                         {tabs.map((tab) => (
                             <button
                                 key={tab.key}
                                 type="button"
                                 onClick={() => setSelectedTab(tab.key)}
-                                className={`px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+                                className={`px-3 py-1.5 rounded-[4px] text-xs font-semibold whitespace-nowrap border cursor-pointer flex items-center gap-1.5 ${
                                     selectedTab === tab.key
-                                        ? 'bg-[#0054d6] text-white shadow-md shadow-blue-500/20'
-                                        : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200'
+                                        ? 'bg-[var(--btn-primary)] text-[var(--btn-primary-text)] border-[var(--btn-primary)]'
+                                        : 'bg-[var(--surface)] text-[var(--text)] border-[var(--border)] hover:border-[var(--btn-primary)]'
                                 }`}
                             >
                                 <span>{tab.label}</span>
                                 {tab.count > 0 && (
-                                    <span
-                                        className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                                            selectedTab === tab.key ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
-                                        }`}
-                                    >
-                                        {tab.count}
-                                    </span>
+                                    <span className="px-1.5 py-0.2 rounded bg-black/10 text-[10px] font-bold">{tab.count}</span>
                                 )}
                             </button>
                         ))}
                     </div>
 
-                    <div className="relative min-w-[240px]">
-                        <input
-                            type="text"
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder="Cari item di tong sampah..."
-                            className="w-full bg-white border border-slate-200 rounded-2xl py-2 pl-9 pr-4 text-xs text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0054d6] shadow-xs"
-                        />
-                        <span className="material-symbols-outlined text-[18px] text-slate-400 absolute left-3 top-2.5">
-                            search
-                        </span>
-                    </div>
+                    <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Cari judul atau jenis item..."
+                        className="min-w-[230px] px-3 py-2 rounded-[4px] bg-[var(--surface)] border border-[var(--border)] text-xs text-[var(--text)]"
+                    />
                 </div>
 
-                {/* Table List of Deleted Items */}
-                <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100 overflow-hidden">
+                {/* Daftar Item */}
+                <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[4px] overflow-hidden">
                     {filteredItems.length === 0 ? (
-                        <div className="py-16 text-center">
-                            <div className="w-16 h-16 mx-auto rounded-3xl bg-slate-100 text-slate-400 flex items-center justify-center mb-3">
-                                <span className="material-symbols-outlined text-3xl">delete_outline</span>
-                            </div>
-                            <h3 className="text-base font-bold text-slate-700">Tong Sampah Bersih</h3>
-                            <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-                                {searchQuery
-                                    ? 'Tidak ada item sampah yang cocok dengan pencarian Anda.'
-                                    : 'Tidak ada item yang berada di tong sampah saat ini. Semua data aktif dan aman.'}
+                        <div className="py-16 px-4 text-center space-y-2">
+                            <h3 className="font-serif text-xl font-semibold text-[var(--text)]">Baru Dihapus Kosong</h3>
+                            <p className="text-xs text-[var(--text-secondary)] max-w-sm mx-auto">
+                                {searchQuery || selectedTab !== 'semua'
+                                    ? 'Tidak ada item yang cocok dengan pencarian atau filter jenis item.'
+                                    : 'Belum ada item yang Anda hapus. Item yang Anda hapus akan muncul di sini selama 30 hari.'}
                             </p>
                         </div>
                     ) : (
                         <div className="overflow-x-auto">
-                            <table className="w-full text-left border-collapse">
-                                <thead>
-                                    <tr className="border-b border-slate-100 text-xs font-bold text-slate-400 uppercase tracking-wider">
-                                        <th className="pb-4 pl-2">Modul</th>
-                                        <th className="pb-4">Nama / Judul Item</th>
-                                        <th className="pb-4">Keterangan</th>
-                                        <th className="pb-4">Waktu Dihapus</th>
-                                        <th className="pb-4 pr-2 text-right">Aksi</th>
+                            <table className="w-full text-left text-xs">
+                                <thead className="bg-[var(--surface-alt)] border-b border-[var(--border)] text-[var(--text-secondary)] uppercase">
+                                    <tr>
+                                        <th className="px-4 py-3">Jenis</th>
+                                        <th className="px-4 py-3">Item</th>
+                                        <th className="px-4 py-3">Keterangan</th>
+                                        <th className="px-4 py-3">Dihapus Pada</th>
+                                        <th className="px-4 py-3 text-right">Aksi</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-50 text-sm">
+                                <tbody className="divide-y divide-[var(--border)]">
                                     {filteredItems.map((item) => (
-                                        <tr key={`${item.modul}-${item.id}`} className="hover:bg-slate-50/70 transition-colors">
-                                            <td className="py-4 pl-2 whitespace-nowrap">
-                                                <span
-                                                    className={`px-3 py-1 rounded-full text-xs font-semibold border ${getModulColor(
-                                                        item.modul
-                                                    )}`}
-                                                >
+                                        <tr key={`${item.modul}-${item.id}`} className="hover:bg-[var(--surface-alt)]/50">
+                                            <td className="px-4 py-3 whitespace-nowrap">
+                                                <span className="px-2 py-0.5 rounded-[4px] border border-[var(--border)] bg-[var(--bg)] text-[11px] font-semibold text-[var(--text)]">
                                                     {item.modul_label}
                                                 </span>
                                             </td>
-                                            <td className="py-4 max-w-xs">
-                                                <div className="font-bold text-slate-800 line-clamp-1">{item.judul}</div>
-                                                <div className="text-xs text-slate-400 mt-0.5">ID #{item.id}</div>
+                                            <td className="px-4 py-3">
+                                                <div className="font-semibold text-[var(--text)]">{item.judul}</div>
+                                                {typeof item.sisa_hari === 'number' && (
+                                                    <div className="text-[10px] text-[var(--text-secondary)]">
+                                                        Otomatis terhapus permanen dalam {item.sisa_hari} hari
+                                                    </div>
+                                                )}
                                             </td>
-                                            <td className="py-4 text-xs text-slate-500 max-w-sm">
-                                                <span className="line-clamp-2">{item.deskripsi || '-'}</span>
+                                            <td className="px-4 py-3 text-[var(--text-secondary)] max-w-xs truncate">
+                                                {item.deskripsi || '-'}
                                             </td>
-                                            <td className="py-4 text-xs text-slate-500 whitespace-nowrap">
+                                            <td className="px-4 py-3 text-[var(--text-secondary)] whitespace-nowrap">
                                                 {item.dihapus_pada || '-'}
                                             </td>
-                                            <td className="py-4 pr-2 text-right whitespace-nowrap">
-                                                <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleRestore(item)}
-                                                        disabled={processingId === `restore-${item.modul}-${item.id}`}
-                                                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-semibold transition-colors disabled:opacity-50"
-                                                        title="Pulihkan data ini"
-                                                    >
-                                                        <span className="material-symbols-outlined text-[14px]">restore_from_trash</span>
-                                                        <span>Pulihkan</span>
-                                                    </button>
-
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleForceDelete(item)}
-                                                        disabled={processingId === `force-${item.modul}-${item.id}`}
-                                                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-semibold transition-colors disabled:opacity-50"
-                                                        title="Hapus permanen dari database"
-                                                    >
-                                                        <span className="material-symbols-outlined text-[14px]">delete_forever</span>
-                                                        <span>Hapus</span>
-                                                    </button>
-                                                </div>
+                                            <td className="px-4 py-3 text-right whitespace-nowrap space-x-2">
+                                                <button
+                                                    type="button"
+                                                    disabled={processingId === `restore-${item.modul}-${item.id}`}
+                                                    onClick={() => handleRestore(item)}
+                                                    className="px-2.5 py-1 rounded-[4px] border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-semibold cursor-pointer disabled:opacity-40"
+                                                >
+                                                    Pulihkan
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={processingId === `force-${item.modul}-${item.id}`}
+                                                    onClick={() => handleForceDelete(item)}
+                                                    className="px-2.5 py-1 rounded-[4px] border border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400 font-semibold cursor-pointer disabled:opacity-40"
+                                                >
+                                                    Hapus Permanen
+                                                </button>
                                             </td>
                                         </tr>
                                     ))}
@@ -331,4 +241,3 @@ export default function TongSampahIndex({ items = [], stats, canManage = false }
         </DashboardLayout>
     );
 }
-

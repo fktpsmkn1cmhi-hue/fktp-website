@@ -1,820 +1,981 @@
-import { useState } from 'react';
-import { Head, Link, useForm, router } from '@inertiajs/react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
+import { Head, router, useForm } from '@inertiajs/react';
 import DashboardLayout from '@/Layouts/DashboardLayout';
+import {
+    Calendar,
+    CheckCircle2,
+    Clock,
+    Download,
+    FileText,
+    MessageSquare,
+    Search,
+    Trash2,
+    Users,
+    X,
+} from '@/Components/Icons';
+
+interface PesertaOption {
+    id: number;
+    name: string;
+    role: string;
+    jabatan: string;
+    divisi: string;
+}
+
+interface TindakLanjutItem {
+    id?: number;
+    uraian: string;
+    penanggung_jawab_id: number | string | null;
+    penanggung_jawab_nama?: string;
+    tenggat: string;
+    status: string;
+}
+
+interface KomentarItem {
+    id: number;
+    isi: string;
+    user_name: string;
+    user_role: string;
+    created_at: string;
+}
+
+interface RiwayatItem {
+    id: number;
+    aksi: string;
+    ringkasan: string;
+    user_name: string;
+    created_at: string;
+}
 
 interface NotulensiItem {
     id: number;
     judul: string;
     tipe_rapat: string;
-    divisi?: string | null;
     tanggal_rapat: string;
+    tanggal_label: string;
+    jam_rapat: string;
     tempat: string;
     agenda: string;
+    pembahasan: string;
     hasil_keputusan: string;
+    status: 'draf' | 'terbit';
+    peserta_ids: number[];
+    peserta: { id: number; name: string; role: string }[];
     peserta_hadir?: string | null;
-    file_lampiran_url?: string | null;
-    notulis_nama?: string;
-    notulis?: {
-        id: number;
-        name: string;
-    };
+    lampiran_name?: string | null;
+    lampiran_url?: string | null;
+    pdf_url: string;
+    notulis?: { id: number; name: string } | null;
+    tindak_lanjut: TindakLanjutItem[];
+    komentar: KomentarItem[];
+    riwayat: RiwayatItem[];
+    updated_at?: string;
 }
 
 interface Props {
     notulensiList: NotulensiItem[];
-    sampleNotulensi: NotulensiItem[];
-    stats: {
-        total: number;
-        rapat_pleno: number;
-        rapat_divisi: number;
-        terbaru: string;
-    };
-    canCreate: boolean;
-    showTrash?: boolean;
-    trashCount?: number;
+    pesertaOptions: PesertaOption[];
+    jenisOptions: string[];
+    stats: { total: number; terbit: number; draf: number; rutin_sabtu: number };
+    canManage: boolean;
+    showTrash: boolean;
+    trashCount: number;
+    filters: { q: string; jenis: string; tanggal_dari: string; tanggal_sampai: string };
 }
 
 export default function NotulensiIndex({
     notulensiList = [],
-    sampleNotulensi = [],
+    pesertaOptions = [],
+    jenisOptions = [],
     stats,
-    canCreate = false,
-    showTrash = false,
-    trashCount = 0,
+    canManage,
+    showTrash,
+    trashCount,
+    filters,
 }: Props) {
-    const [activeFilter, setActiveFilter] = useState<'semua' | 'pleno' | 'divisi'>('semua');
-    const [showCreateModal, setShowCreateModal] = useState(false);
-    const [showEditModal, setShowEditModal] = useState(false);
+    const [search, setSearch] = useState(filters.q || '');
+    const [jenis, setJenis] = useState(filters.jenis || '');
+    const [tanggalDari, setTanggalDari] = useState(filters.tanggal_dari || '');
+    const [tanggalSampai, setTanggalSampai] = useState(filters.tanggal_sampai || '');
+
+    const [showFormModal, setShowFormModal] = useState(false);
     const [editingItem, setEditingItem] = useState<NotulensiItem | null>(null);
-    const [selectedDetail, setSelectedDetail] = useState<NotulensiItem | null>(null);
+    const [detailItem, setDetailItem] = useState<NotulensiItem | null>(null);
+    const [autosaveId, setAutosaveId] = useState<number | null>(null);
+    const [autosaveNote, setAutosaveNote] = useState<string>('');
+    const autosaveTimer = useRef<number | null>(null);
 
-    const createForm = useForm({
+    const form = useForm<{
+        judul: string;
+        tipe_rapat: string;
+        tanggal_rapat: string;
+        jam_rapat: string;
+        tempat: string;
+        peserta_ids: number[];
+        agenda: string;
+        pembahasan: string;
+        hasil_keputusan: string;
+        status: 'draf' | 'terbit';
+        tindak_lanjut: TindakLanjutItem[];
+        lampiran: File | null;
+        hapus_lampiran: boolean;
+    }>({
         judul: '',
-        tipe_rapat: 'Rapat Pleno',
-        divisi: 'Seluruh Divisi',
-        tanggal_rapat: '',
-        tempat: 'Ruang Workshop FKTP',
+        tipe_rapat: jenisOptions[0] || 'Rapat Rutin Sabtu',
+        tanggal_rapat: new Date().toISOString().slice(0, 10),
+        jam_rapat: '09:00 WIB',
+        tempat: 'Ruang FKTP SMKN 1 Cimahi',
+        peserta_ids: [],
         agenda: '',
+        pembahasan: '',
         hasil_keputusan: '',
-        peserta_hadir: '',
-        file_lampiran_url: '',
+        status: 'draf',
+        tindak_lanjut: [],
+        lampiran: null,
+        hapus_lampiran: false,
     });
 
-    const editForm = useForm({
-        judul: '',
-        tipe_rapat: '',
-        divisi: '',
-        tanggal_rapat: '',
-        tempat: '',
-        agenda: '',
-        hasil_keputusan: '',
-        peserta_hadir: '',
-        file_lampiran_url: '',
-    });
+    const commentForm = useForm({ isi: '' });
 
-    const handleCreateSubmit = (e: React.FormEvent) => {
-        e.preventDefault();
-        createForm.post(route('dashboard.notulensi.store'), {
-            onSuccess: () => {
-                setShowCreateModal(false);
-                createForm.reset();
+    // Keep detailItem synced when props reload
+    useEffect(() => {
+        if (!detailItem) return;
+        const updated = notulensiList.find((n) => n.id === detailItem.id);
+        if (updated) setDetailItem(updated);
+    }, [notulensiList]);
+
+    // Auto-save draft while typing in modal
+    useEffect(() => {
+        if (!showFormModal || !canManage) return;
+        if (form.data.judul.trim().length < 3) return;
+
+        if (autosaveTimer.current) window.clearTimeout(autosaveTimer.current);
+        autosaveTimer.current = window.setTimeout(async () => {
+            try {
+                const token = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content || '';
+                const res = await fetch(route('dashboard.notulensi.autosave'), {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': token,
+                    },
+                    body: JSON.stringify({
+                        id: editingItem?.id ?? autosaveId,
+                        judul: form.data.judul,
+                        tipe_rapat: form.data.tipe_rapat,
+                        tanggal_rapat: form.data.tanggal_rapat,
+                        jam_rapat: form.data.jam_rapat,
+                        tempat: form.data.tempat,
+                        agenda: form.data.agenda,
+                        pembahasan: form.data.pembahasan,
+                        hasil_keputusan: form.data.hasil_keputusan,
+                        peserta_ids: form.data.peserta_ids,
+                    }),
+                });
+                if (res.ok) {
+                    const json = await res.json();
+                    if (json.id) setAutosaveId(json.id);
+                    setAutosaveNote(`Draf tersimpan otomatis ${json.saved_at}`);
+                }
+            } catch {
+                // ignore background autosave failure
+            }
+        }, 2500);
+
+        return () => {
+            if (autosaveTimer.current) window.clearTimeout(autosaveTimer.current);
+        };
+    }, [
+        showFormModal,
+        form.data.judul,
+        form.data.agenda,
+        form.data.pembahasan,
+        form.data.hasil_keputusan,
+        form.data.tempat,
+    ]);
+
+    const applyFilter = (overrides: Record<string, string | boolean> = {}) => {
+        router.get(
+            route('dashboard.notulensi'),
+            {
+                q: (overrides.q as string) ?? search,
+                jenis: (overrides.jenis as string) ?? jenis,
+                tanggal_dari: (overrides.tanggal_dari as string) ?? tanggalDari,
+                tanggal_sampai: (overrides.tanggal_sampai as string) ?? tanggalSampai,
+                trash: overrides.trash !== undefined ? (overrides.trash ? 1 : undefined) : showTrash ? 1 : undefined,
             },
-        });
+            { preserveState: true, preserveScroll: true, replace: true },
+        );
     };
 
-    const handleOpenEdit = (item: NotulensiItem) => {
+    const openCreate = () => {
+        setEditingItem(null);
+        setAutosaveId(null);
+        setAutosaveNote('');
+        form.reset();
+        form.setData({
+            judul: '',
+            tipe_rapat: jenisOptions[0] || 'Rapat Rutin Sabtu',
+            tanggal_rapat: new Date().toISOString().slice(0, 10),
+            jam_rapat: '09:00 WIB',
+            tempat: 'Ruang FKTP SMKN 1 Cimahi',
+            peserta_ids: [],
+            agenda: '',
+            pembahasan: '',
+            hasil_keputusan: '',
+            status: 'draf',
+            tindak_lanjut: [{ uraian: '', penanggung_jawab_id: '', tenggat: '', status: 'belum' }],
+            lampiran: null,
+            hapus_lampiran: false,
+        });
+        setShowFormModal(true);
+    };
+
+    const openEdit = (item: NotulensiItem) => {
         setEditingItem(item);
-        editForm.setData({
+        setAutosaveId(item.id);
+        setAutosaveNote('');
+        form.setData({
             judul: item.judul,
             tipe_rapat: item.tipe_rapat,
-            divisi: item.divisi || 'Seluruh Divisi',
-            tanggal_rapat: item.tanggal_rapat,
-            tempat: item.tempat,
-            agenda: item.agenda,
-            hasil_keputusan: item.hasil_keputusan,
-            peserta_hadir: item.peserta_hadir || '',
-            file_lampiran_url: item.file_lampiran_url || '',
+            tanggal_rapat: item.tanggal_rapat || new Date().toISOString().slice(0, 10),
+            jam_rapat: item.jam_rapat || '',
+            tempat: item.tempat || '',
+            peserta_ids: item.peserta_ids || [],
+            agenda: item.agenda || '',
+            pembahasan: item.pembahasan || '',
+            hasil_keputusan: item.hasil_keputusan || '',
+            status: item.status || 'draf',
+            tindak_lanjut:
+                item.tindak_lanjut.length > 0
+                    ? item.tindak_lanjut.map((t) => ({
+                          uraian: t.uraian,
+                          penanggung_jawab_id: t.penanggung_jawab_id ?? '',
+                          tenggat: t.tenggat || '',
+                          status: t.status || 'belum',
+                      }))
+                    : [{ uraian: '', penanggung_jawab_id: '', tenggat: '', status: 'belum' }],
+            lampiran: null,
+            hapus_lampiran: false,
         });
-        setShowEditModal(true);
+        setShowFormModal(true);
     };
 
-    const handleEditSubmit = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!editingItem) return;
+    const copyFromPrevious = () => {
+        const prev = notulensiList[0];
+        if (!prev) return;
+        form.setData((curr) => ({
+            ...curr,
+            tipe_rapat: prev.tipe_rapat,
+            jam_rapat: prev.jam_rapat || curr.jam_rapat,
+            tempat: prev.tempat || curr.tempat,
+            peserta_ids: prev.peserta_ids || [],
+            agenda: prev.agenda || '',
+            pembahasan: prev.pembahasan || '',
+            tindak_lanjut:
+                prev.tindak_lanjut.length > 0
+                    ? prev.tindak_lanjut.map((t) => ({
+                          uraian: t.uraian,
+                          penanggung_jawab_id: t.penanggung_jawab_id ?? '',
+                          tenggat: t.tenggat || '',
+                          status: 'belum',
+                      }))
+                    : curr.tindak_lanjut,
+        }));
+    };
 
-        editForm.post(route('dashboard.notulensi.update', editingItem.id), {
+    const togglePeserta = (id: number) => {
+        form.setData((prev) => ({
+            ...prev,
+            peserta_ids: prev.peserta_ids.includes(id)
+                ? prev.peserta_ids.filter((x) => x !== id)
+                : [...prev.peserta_ids, id],
+        }));
+    };
+
+    const submitNotulensi = (e: FormEvent, targetStatus?: 'draf' | 'terbit') => {
+        e.preventDefault();
+        if (form.processing) return;
+
+        const finalStatus = targetStatus ?? form.data.status;
+        form.transform((d) => ({
+            ...d,
+            status: finalStatus,
+            tindak_lanjut: d.tindak_lanjut.filter((t) => t.uraian.trim() !== ''),
+        }));
+
+        const targetId = editingItem?.id ?? autosaveId;
+        const url = targetId ? route('dashboard.notulensi.update', targetId) : route('dashboard.notulensi.store');
+
+        form.post(url, {
+            forceFormData: true,
+            preserveScroll: true,
             onSuccess: () => {
-                setShowEditModal(false);
+                setShowFormModal(false);
                 setEditingItem(null);
+                setAutosaveId(null);
             },
         });
     };
 
-    const handleDelete = (item: NotulensiItem) => {
-        if (confirm(`Pindahkan notulensi "${item.judul}" ke Tong Sampah?`)) {
-            router.delete(route('dashboard.notulensi.destroy', item.id));
-        }
+    const submitComment = (e: FormEvent) => {
+        e.preventDefault();
+        if (!detailItem || commentForm.processing || !commentForm.data.isi.trim()) return;
+        commentForm.post(route('dashboard.notulensi.komentar', detailItem.id), {
+            preserveScroll: true,
+            onSuccess: () => commentForm.reset(),
+        });
     };
-
-    const handleRestore = (item: NotulensiItem) => {
-        if (confirm(`Pulihkan notulensi "${item.judul}" dari tong sampah?`)) {
-            router.post(route('dashboard.notulensi.restore', item.id));
-        }
-    };
-
-    const handleForceDelete = (item: NotulensiItem) => {
-        if (
-            confirm(
-                `PERINGATAN: Apakah Anda yakin ingin menghapus permanen "${item.judul}"?\nData tidak dapat dikembalikan!`
-            )
-        ) {
-            router.delete(route('dashboard.notulensi.force-delete', item.id));
-        }
-    };
-
-    const displayList = showTrash
-        ? notulensiList
-        : notulensiList.length > 0
-        ? notulensiList
-        : sampleNotulensi;
-
-    const filteredList = displayList.filter((item) => {
-        if (activeFilter === 'pleno') return item.tipe_rapat.toLowerCase().includes('pleno');
-        if (activeFilter === 'divisi') return item.tipe_rapat.toLowerCase().includes('divisi');
-        return true;
-    });
 
     return (
-        <DashboardLayout title="Notulensi Rapat & Evaluasi">
-            <Head title="Notulensi Rapat - Dashboard FKTP" />
+        <DashboardLayout
+            title="Notulensi Rapat"
+            description="Catatan rapat pengurus & pembina FKTP SMKN 1 Cimahi, tindak lanjut, komentar, dan ekspor PDF."
+        >
+            <Head title="Notulensi Rapat - FKTP SMKN 1 Cimahi" />
 
-            <div className="flex flex-col gap-6">
-                {/* Header Section */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white rounded-3xl p-6 shadow-sm border border-slate-100">
-                    <div>
-                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold mb-2">
-                            <span className="material-symbols-outlined text-[15px]">assignment</span>
-                            <span>Risalah & Notulensi Resmi</span>
+            <div className="space-y-6">
+                {/* Summary Strip */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                    {[
+                        { label: 'Total Notulensi', val: stats.total },
+                        { label: 'Terbit', val: stats.terbit },
+                        { label: 'Rapat Rutin Sabtu', val: stats.rutin_sabtu },
+                        ...(canManage ? [{ label: 'Draf Sekretaris', val: stats.draf }] : [{ label: 'Hak Akses', val: 'Baca & Komentar' }]),
+                    ].map((s) => (
+                        <div key={s.label} className="bg-[var(--surface)] border border-[var(--border)] rounded-[4px] p-4">
+                            <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
+                                {s.label}
+                            </div>
+                            <div className="font-serif text-2xl font-semibold text-[var(--text)] mt-1">{s.val}</div>
                         </div>
-                        <h1 className="text-2xl sm:text-3xl font-bold text-slate-800 tracking-tight">
-                            Notulensi Rapat & Keputusan {showTrash && <span className="text-red-600">(Tong Sampah)</span>}
-                        </h1>
-                        <p className="text-sm sm:text-base text-slate-500 mt-1">
-                            {showTrash
-                                ? 'Daftar arsip notulensi rapat yang berada di Tong Sampah.'
-                                : 'Catatan resmi hasil pembahasan rapat pleno, evaluasi kegiatan, dan kesepakatan pengurus.'}
-                        </p>
-                    </div>
+                    ))}
+                </div>
 
-                    <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-                        {/* Toggle Trash Button */}
-                        <Link
-                            href={route('dashboard.notulensi', showTrash ? {} : { trash: 1 })}
-                            className={`inline-flex items-center gap-1.5 px-4 py-3 rounded-2xl text-xs sm:text-sm font-semibold border transition-all ${
-                                showTrash
-                                    ? 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'
-                                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                            }`}
-                        >
-                            <span className="material-symbols-outlined text-[18px]">
-                                {showTrash ? 'inventory_2' : 'delete'}
-                            </span>
-                            <span>{showTrash ? 'Kembali ke Notulensi Aktif' : `Tong Sampah (${trashCount})`}</span>
-                        </Link>
-
-                        {canCreate && !showTrash && (
+                {/* Filter & Actions Bar */}
+                <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[4px] p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
+                            <div className="relative flex-1 min-w-[200px]">
+                                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]" />
+                                <input
+                                    type="text"
+                                    value={search}
+                                    onChange={(e) => setSearch(e.target.value)}
+                                    onKeyDown={(e) => e.key === 'Enter' && applyFilter({ q: search })}
+                                    placeholder="Cari judul, agenda, keputusan..."
+                                    className="w-full pl-9 pr-3 py-2 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--text)]"
+                                />
+                            </div>
+                            <select
+                                value={jenis}
+                                onChange={(e) => {
+                                    setJenis(e.target.value);
+                                    applyFilter({ jenis: e.target.value });
+                                }}
+                                className="px-3 py-2 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] text-xs text-[var(--text)]"
+                            >
+                                <option value="">Semua Jenis Rapat</option>
+                                {jenisOptions.map((j) => (
+                                    <option key={j} value={j}>
+                                        {j}
+                                    </option>
+                                ))}
+                            </select>
+                            <input
+                                type="date"
+                                value={tanggalDari}
+                                onChange={(e) => {
+                                    setTanggalDari(e.target.value);
+                                    applyFilter({ tanggal_dari: e.target.value });
+                                }}
+                                aria-label="Tanggal dari"
+                                className="px-2.5 py-2 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] text-xs text-[var(--text)]"
+                            />
+                            <input
+                                type="date"
+                                value={tanggalSampai}
+                                onChange={(e) => {
+                                    setTanggalSampai(e.target.value);
+                                    applyFilter({ tanggal_sampai: e.target.value });
+                                }}
+                                aria-label="Tanggal sampai"
+                                className="px-2.5 py-2 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] text-xs text-[var(--text)]"
+                            />
                             <button
                                 type="button"
-                                onClick={() => setShowCreateModal(true)}
-                                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#0054d6] hover:bg-blue-700 text-white font-semibold text-sm shadow-md shadow-blue-500/20 transition-all active:scale-95"
+                                onClick={() => applyFilter()}
+                                className="editorial-btn-secondary px-3.5 py-2 text-xs font-semibold"
                             >
-                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
-                                </svg>
-                                <span>Buat Notulensi Baru</span>
+                                Cari
                             </button>
+                        </div>
+
+                        {canManage && (
+                            <div className="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => applyFilter({ trash: !showTrash })}
+                                    className="editorial-btn-secondary px-3 py-2 text-xs font-semibold inline-flex items-center gap-1.5"
+                                >
+                                    <Trash2 size={14} />
+                                    <span>{showTrash ? 'Kembali' : `Sampah (${trashCount})`}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={openCreate}
+                                    className="editorial-btn-primary px-4 py-2 text-xs font-semibold uppercase tracking-[0.06em]"
+                                >
+                                    + Buat Notulensi
+                                </button>
+                            </div>
                         )}
                     </div>
                 </div>
 
-                {/* Stat Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-2xl bg-blue-50 text-[#0054d6] flex items-center justify-center shrink-0">
-                            <span className="material-symbols-outlined text-2xl">history_edu</span>
-                        </div>
-                        <div>
-                            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Notulensi</div>
-                            <div className="text-2xl font-black text-slate-800 mt-0.5">{displayList.length} Rapat</div>
-                        </div>
-                    </div>
-
-                    <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-                            <span className="material-symbols-outlined text-2xl">corporate_fare</span>
-                        </div>
-                        <div>
-                            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Rapat Pleno</div>
-                            <div className="text-2xl font-black text-slate-800 mt-0.5">
-                                {displayList.filter((n) => n.tipe_rapat.toLowerCase().includes('pleno')).length} Sesi
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                            <span className="material-symbols-outlined text-2xl">groups</span>
-                        </div>
-                        <div>
-                            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Rapat Divisi</div>
-                            <div className="text-2xl font-black text-slate-800 mt-0.5">
-                                {displayList.filter((n) => n.tipe_rapat.toLowerCase().includes('divisi')).length} Sesi
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-                            <span className="material-symbols-outlined text-2xl">schedule</span>
-                        </div>
-                        <div>
-                            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Rapat Terakhir</div>
-                            <div className="text-sm font-bold text-slate-800 mt-1">
-                                {displayList[0]?.tanggal_rapat || '16 Sep 2026'}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Filter Tabs */}
-                <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                    {[
-                        { id: 'semua', label: 'Semua Notulensi' },
-                        { id: 'pleno', label: 'Rapat Pleno Organisasi' },
-                        { id: 'divisi', label: 'Rapat Divisi Teknis' },
-                    ].map((tab) => (
-                        <button
-                            key={tab.id}
-                            type="button"
-                            onClick={() => setActiveFilter(tab.id as any)}
-                            className={`px-5 py-2.5 rounded-full text-sm font-semibold transition-all shrink-0 ${
-                                activeFilter === tab.id
-                                    ? 'bg-[#0054d6] text-white shadow-md shadow-blue-500/20'
-                                    : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200'
-                            }`}
-                        >
-                            {tab.label}
-                        </button>
-                    ))}
-                </div>
-
-                {/* Notulensi Cards */}
-                {filteredList.length === 0 ? (
-                    <div className="bg-white rounded-3xl p-12 text-center border border-slate-100 shadow-sm">
-                        <div className="w-14 h-14 mx-auto rounded-3xl bg-slate-100 text-slate-400 flex items-center justify-center mb-3">
-                            <span className="material-symbols-outlined text-3xl">
-                                {showTrash ? 'auto_delete' : 'assignment_late'}
-                            </span>
-                        </div>
-                        <h3 className="text-base font-bold text-slate-700">
-                            {showTrash ? 'Tong sampah notulensi kosong' : 'Tidak Ada Notulensi Ditemukan'}
-                        </h3>
-                        <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-                            {showTrash
-                                ? 'Tidak ada arsip notulensi rapat di tong sampah.'
-                                : 'Belum ada data notulensi untuk kategori ini. Anda dapat menambahkan risalah baru.'}
+                {/* List */}
+                {notulensiList.length === 0 ? (
+                    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[4px] p-12 text-center space-y-2">
+                        <FileText size={28} className="mx-auto text-[var(--text-secondary)] opacity-50" />
+                        <p className="font-serif text-xl font-semibold text-[var(--text)]">Belum ada notulensi rapat</p>
+                        <p className="text-xs text-[var(--text-secondary)]">
+                            {canManage
+                                ? 'Klik "+ Buat Notulensi" untuk mencatat rapat baru.'
+                                : 'Notulensi yang sudah diterbitkan oleh Sekretaris akan muncul di sini.'}
                         </p>
                     </div>
                 ) : (
-                    <div className="flex flex-col gap-4">
-                        {filteredList.map((item) => (
-                            <div
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {notulensiList.map((item) => (
+                            <article
                                 key={item.id}
-                                className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100 hover:shadow-md transition-shadow flex flex-col md:flex-row md:items-start justify-between gap-6"
+                                className="bg-[var(--surface)] border border-[var(--border)] rounded-[4px] p-5 flex flex-col justify-between gap-4 hover:border-[var(--btn-primary)] transition-colors"
                             >
-                                <div className="flex-1">
-                                    <div className="flex flex-wrap items-center gap-2.5 mb-2.5">
-                                        <span
-                                            className={`px-3 py-1 rounded-full text-xs font-semibold ${
-                                                item.tipe_rapat.toLowerCase().includes('pleno')
-                                                    ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                                                    : 'bg-purple-50 text-purple-700 border border-purple-200'
-                                            }`}
-                                        >
+                                <div className="space-y-2.5">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className="px-2 py-0.5 rounded-[4px] border border-[var(--border)] bg-[var(--surface-alt)] text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--btn-primary)]">
                                             {item.tipe_rapat}
                                         </span>
-                                        {item.divisi && (
-                                            <span className="px-3 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700">
-                                                {item.divisi}
-                                            </span>
-                                        )}
-                                        <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${showTrash ? 'bg-red-50 text-red-700 border-red-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
-                                            {showTrash ? 'Di Tong Sampah' : 'Arsip Resmi'}
+                                        <span
+                                            className={`px-2 py-0.5 rounded-[4px] text-[10px] font-semibold uppercase tracking-[0.06em] ${
+                                                item.status === 'terbit'
+                                                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                                    : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                            }`}
+                                        >
+                                            {item.status === 'terbit' ? 'Terbit' : 'Draf'}
                                         </span>
                                     </div>
 
-                                    <h3 className="text-lg font-bold text-slate-800">{item.judul}</h3>
+                                    <h3 className="font-serif text-xl font-semibold text-[var(--text)] leading-snug">
+                                        {item.judul}
+                                    </h3>
 
-                                    <div className="mt-3 flex flex-wrap items-center gap-y-2 gap-x-4 text-xs text-slate-500">
-                                        <div className="flex items-center gap-1.5">
-                                            <span className="material-symbols-outlined text-[16px] text-slate-400">calendar_month</span>
-                                            <span>{item.tanggal_rapat}</span>
-                                        </div>
-                                        <div className="flex items-center gap-1.5">
-                                            <span className="material-symbols-outlined text-[16px] text-slate-400">pin_drop</span>
-                                            <span>{item.tempat}</span>
-                                        </div>
-                                        <div className="flex items-center gap-1.5">
-                                            <span className="material-symbols-outlined text-[16px] text-slate-400">person</span>
-                                            <span>Notulis: {item.notulis?.name || item.notulis_nama || 'Sekretariat'}</span>
-                                        </div>
+                                    <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--text-secondary)]">
+                                        <span className="inline-flex items-center gap-1">
+                                            <Calendar size={13} /> {item.tanggal_label}
+                                        </span>
+                                        {item.jam_rapat && (
+                                            <span className="inline-flex items-center gap-1">
+                                                <Clock size={13} /> {item.jam_rapat}
+                                            </span>
+                                        )}
+                                        <span className="inline-flex items-center gap-1">
+                                            <Users size={13} /> {item.peserta.length} Peserta
+                                        </span>
+                                        <span className="inline-flex items-center gap-1">
+                                            <MessageSquare size={13} /> {item.komentar.length}
+                                        </span>
                                     </div>
 
-                                    <div className="mt-4 p-4 rounded-2xl bg-slate-50 border border-slate-100">
-                                        <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                                            Poin Keputusan:
-                                        </h4>
-                                        <p className="text-sm text-slate-600 line-clamp-2 leading-relaxed whitespace-pre-line">
-                                            {item.hasil_keputusan}
-                                        </p>
-                                    </div>
+                                    <p className="text-xs text-[var(--text-secondary)] line-clamp-2">{item.agenda}</p>
                                 </div>
 
-                                <div className="flex md:flex-col items-end justify-between md:justify-start gap-2 shrink-0">
-                                    <button
-                                        type="button"
-                                        onClick={() => setSelectedDetail(item)}
-                                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#0054d6] text-xs font-semibold transition-colors"
-                                    >
-                                        <span className="material-symbols-outlined text-[16px]">visibility</span>
-                                        <span>Lihat Detail</span>
-                                    </button>
+                                <div className="pt-3 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        {!showTrash ? (
+                                            <>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setDetailItem(item)}
+                                                    className="editorial-btn-primary px-3 py-1.5 text-xs font-semibold"
+                                                >
+                                                    Buka Detail
+                                                </button>
+                                                <a
+                                                    href={item.pdf_url}
+                                                    className="editorial-btn-secondary px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1"
+                                                >
+                                                    <Download size={13} /> PDF
+                                                </a>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => router.post(route('dashboard.notulensi.restore', item.id))}
+                                                    className="editorial-btn-primary px-3 py-1.5 text-xs font-semibold"
+                                                >
+                                                    Pulihkan
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        if (confirm('Hapus permanen notulensi ini?')) {
+                                                            router.delete(route('dashboard.notulensi.force-delete', item.id));
+                                                        }
+                                                    }}
+                                                    className="px-3 py-1.5 rounded-[4px] border border-red-500/40 text-red-600 text-xs font-semibold"
+                                                >
+                                                    Hapus Permanen
+                                                </button>
+                                            </>
+                                        )}
+                                    </div>
 
-                                    {showTrash ? (
-                                        <div className="flex items-center gap-1.5">
+                                    {canManage && !showTrash && (
+                                        <div className="flex items-center gap-2">
                                             <button
                                                 type="button"
-                                                onClick={() => handleRestore(item)}
-                                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition-colors"
-                                                title="Pulihkan notulensi"
+                                                onClick={() => openEdit(item)}
+                                                className="text-xs font-semibold text-[var(--btn-primary)] hover:underline"
                                             >
-                                                <span className="material-symbols-outlined text-[15px]">restore_from_trash</span>
-                                                <span>Pulihkan</span>
+                                                Edit
                                             </button>
                                             <button
                                                 type="button"
-                                                onClick={() => handleForceDelete(item)}
-                                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold transition-colors"
-                                                title="Hapus permanen"
+                                                onClick={() => {
+                                                    if (confirm(`Pindahkan notulensi "${item.judul}" ke tong sampah?`)) {
+                                                        router.delete(route('dashboard.notulensi.destroy', item.id));
+                                                    }
+                                                }}
+                                                className="text-xs font-semibold text-red-500 hover:underline"
                                             >
-                                                <span className="material-symbols-outlined text-[15px]">delete_forever</span>
-                                                <span>Permanen</span>
-                                            </button>
-                                        </div>
-                                    ) : (
-                                        <div className="flex items-center gap-1.5">
-                                            <button
-                                                type="button"
-                                                onClick={() => handleOpenEdit(item)}
-                                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
-                                            >
-                                                <span className="material-symbols-outlined text-[15px]">edit</span>
-                                                <span>Edit</span>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleDelete(item)}
-                                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold transition-colors"
-                                            >
-                                                <span className="material-symbols-outlined text-[15px]">delete</span>
-                                                <span>Hapus</span>
+                                                Hapus
                                             </button>
                                         </div>
                                     )}
                                 </div>
-                            </div>
+                            </article>
                         ))}
                     </div>
                 )}
             </div>
 
-            {/* Modal Detail Notulensi */}
-            {selectedDetail && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-200">
-                    <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-2xl w-full shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">
-                        <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+            {/* MODAL FORM NOTULENSI (SEKRETARIS / ADMIN) */}
+            {showFormModal && canManage && (
+                <div className="fixed inset-0 z-[9990] bg-[#0A1128]/75 flex items-center justify-center p-4" onClick={() => setShowFormModal(false)}>
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="modal-enter w-full max-w-3xl max-h-[90vh] bg-[var(--surface)] border border-[var(--border)] rounded-[6px] flex flex-col overflow-hidden shadow-2xl"
+                    >
+                        <div className="px-6 py-4 border-b border-[var(--border)] bg-[var(--surface-alt)] flex flex-wrap items-center justify-between gap-2">
                             <div>
-                                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700">
-                                    {selectedDetail.tipe_rapat}
-                                </span>
-                                <h3 className="text-xl font-bold text-slate-800 mt-1">{selectedDetail.judul}</h3>
+                                <h2 className="font-serif text-2xl font-semibold text-[var(--text)]">
+                                    {editingItem ? 'Edit Notulensi Rapat' : 'Buat Notulensi Rapat'}
+                                </h2>
+                                {autosaveNote && (
+                                    <p className="text-[11px] text-[var(--accent)] font-medium">{autosaveNote}</p>
+                                )}
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => setSelectedDetail(null)}
-                                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center"
-                            >
-                                <span className="material-symbols-outlined text-[18px]">close</span>
-                            </button>
+                            <div className="flex items-center gap-2">
+                                {!editingItem && notulensiList.length > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={copyFromPrevious}
+                                        className="editorial-btn-secondary px-3 py-1.5 text-[11px] font-semibold"
+                                    >
+                                        Salin dari Notulensi Sebelumnya
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => setShowFormModal(false)}
+                                    className="w-8 h-8 rounded-[4px] border border-[var(--border)] flex items-center justify-center text-[var(--text)]"
+                                >
+                                    <X size={16} />
+                                </button>
+                            </div>
                         </div>
 
-                        <div className="mt-5 flex flex-col gap-4 text-sm">
-                            <div className="grid grid-cols-2 gap-4 p-4 rounded-2xl bg-slate-50 text-xs text-slate-600">
-                                <div>
-                                    <span className="font-semibold text-slate-400 block">WAKTU & TEMPAT</span>
-                                    <span className="font-bold text-slate-700 text-sm mt-0.5 block">{selectedDetail.tanggal_rapat}</span>
-                                    <span>{selectedDetail.tempat}</span>
+                        <form onSubmit={(e) => submitNotulensi(e)} className="flex-1 overflow-y-auto p-6 space-y-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div className="sm:col-span-2">
+                                    <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">Judul Rapat *</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        value={form.data.judul}
+                                        onChange={(e) => form.setData('judul', e.target.value)}
+                                        placeholder="Contoh: Rapat Rutin Sabtu Evaluasi Modul"
+                                        className="w-full px-3 py-2 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--text)]"
+                                    />
+                                    {form.errors.judul && <p className="text-xs text-red-500 mt-1">{form.errors.judul}</p>}
                                 </div>
+
                                 <div>
-                                    <span className="font-semibold text-slate-400 block">DIVISI & NOTULIS</span>
-                                    <span className="font-bold text-slate-700 text-sm mt-0.5 block">{selectedDetail.divisi || 'Seluruh Divisi'}</span>
-                                    <span>Oleh: {selectedDetail.notulis?.name || selectedDetail.notulis_nama || 'Sekretariat'}</span>
+                                    <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">Jenis Rapat *</label>
+                                    <select
+                                        value={form.data.tipe_rapat}
+                                        onChange={(e) => form.setData('tipe_rapat', e.target.value)}
+                                        className="w-full px-3 py-2 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--text)]"
+                                    >
+                                        {jenisOptions.map((j) => (
+                                            <option key={j} value={j}>{j}</option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">Tempat *</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        value={form.data.tempat}
+                                        onChange={(e) => form.setData('tempat', e.target.value)}
+                                        className="w-full px-3 py-2 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--text)]"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">Tanggal *</label>
+                                    <input
+                                        type="date"
+                                        required
+                                        value={form.data.tanggal_rapat}
+                                        onChange={(e) => form.setData('tanggal_rapat', e.target.value)}
+                                        className="w-full px-3 py-2 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--text)]"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">Jam</label>
+                                    <input
+                                        type="text"
+                                        value={form.data.jam_rapat}
+                                        onChange={(e) => form.setData('jam_rapat', e.target.value)}
+                                        placeholder="09:00 - 11:00 WIB"
+                                        className="w-full px-3 py-2 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--text)]"
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Peserta Multi-Select + Pilih Semua */}
+                            <div className="space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <label className="text-xs font-semibold text-[var(--text-secondary)]">
+                                        Peserta Rapat ({form.data.peserta_ids.length}/{pesertaOptions.length})
+                                    </label>
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            form.setData(
+                                                'peserta_ids',
+                                                form.data.peserta_ids.length === pesertaOptions.length
+                                                    ? []
+                                                    : pesertaOptions.map((p) => p.id),
+                                            )
+                                        }
+                                        className="text-xs font-semibold text-[var(--btn-primary)] hover:underline"
+                                    >
+                                        {form.data.peserta_ids.length === pesertaOptions.length ? 'Batal Pilih Semua' : 'Pilih Semua'}
+                                    </button>
+                                </div>
+                                <div className="max-h-36 overflow-y-auto p-2.5 rounded-[4px] border border-[var(--border)] bg-[var(--bg)] grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                    {pesertaOptions.map((p) => (
+                                        <label key={p.id} className="flex items-center gap-2 text-xs text-[var(--text)] cursor-pointer p-1 rounded hover:bg-[var(--surface-alt)]">
+                                            <input
+                                                type="checkbox"
+                                                checked={form.data.peserta_ids.includes(p.id)}
+                                                onChange={() => togglePeserta(p.id)}
+                                                className="rounded border-[var(--border)]"
+                                            />
+                                            <span className="truncate">
+                                                <strong>{p.name}</strong> <span className="text-[var(--text-secondary)]">({p.jabatan})</span>
+                                            </span>
+                                        </label>
+                                    ))}
                                 </div>
                             </div>
 
                             <div>
-                                <h4 className="font-bold text-slate-800 text-sm mb-1">Agenda Pembahasan:</h4>
-                                <p className="text-slate-600 leading-relaxed whitespace-pre-line bg-slate-50/50 p-3.5 rounded-2xl border border-slate-100">
-                                    {selectedDetail.agenda}
-                                </p>
+                                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">Agenda *</label>
+                                <textarea
+                                    rows={3}
+                                    required
+                                    value={form.data.agenda}
+                                    onChange={(e) => form.setData('agenda', e.target.value)}
+                                    className="w-full px-3 py-2 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--text)]"
+                                />
                             </div>
 
                             <div>
-                                <h4 className="font-bold text-slate-800 text-sm mb-1">Hasil Kesepakatan & Keputusan:</h4>
-                                <p className="text-slate-600 leading-relaxed whitespace-pre-line bg-emerald-50/30 p-3.5 rounded-2xl border border-emerald-100">
-                                    {selectedDetail.hasil_keputusan}
-                                </p>
+                                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">Pembahasan</label>
+                                <textarea
+                                    rows={4}
+                                    value={form.data.pembahasan}
+                                    onChange={(e) => form.setData('pembahasan', e.target.value)}
+                                    className="w-full px-3 py-2 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--text)]"
+                                />
                             </div>
 
-                            {selectedDetail.peserta_hadir && (
+                            <div>
+                                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">Keputusan Rapat</label>
+                                <textarea
+                                    rows={3}
+                                    value={form.data.hasil_keputusan}
+                                    onChange={(e) => form.setData('hasil_keputusan', e.target.value)}
+                                    className="w-full px-3 py-2 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--text)]"
+                                />
+                            </div>
+
+                            {/* Tindak Lanjut */}
+                            <div className="space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <label className="text-xs font-semibold text-[var(--text-secondary)]">Tindak Lanjut (Penanggung Jawab &amp; Tenggat)</label>
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            form.setData('tindak_lanjut', [
+                                                ...form.data.tindak_lanjut,
+                                                { uraian: '', penanggung_jawab_id: '', tenggat: '', status: 'belum' },
+                                            ])
+                                        }
+                                        className="text-xs font-semibold text-[var(--btn-primary)] hover:underline"
+                                    >
+                                        + Tambah Baris
+                                    </button>
+                                </div>
+                                {form.data.tindak_lanjut.map((tl, idx) => (
+                                    <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2 rounded-[4px] border border-[var(--border)] bg-[var(--bg)]">
+                                        <input
+                                            type="text"
+                                            placeholder="Uraian tugas..."
+                                            value={tl.uraian}
+                                            onChange={(e) => {
+                                                const next = [...form.data.tindak_lanjut];
+                                                next[idx] = { ...next[idx], uraian: e.target.value };
+                                                form.setData('tindak_lanjut', next);
+                                            }}
+                                            className="sm:col-span-5 px-2.5 py-1.5 rounded-[4px] bg-[var(--surface)] border border-[var(--border)] text-xs text-[var(--text)]"
+                                        />
+                                        <select
+                                            value={String(tl.penanggung_jawab_id ?? '')}
+                                            onChange={(e) => {
+                                                const next = [...form.data.tindak_lanjut];
+                                                next[idx] = { ...next[idx], penanggung_jawab_id: e.target.value ? Number(e.target.value) : '' };
+                                                form.setData('tindak_lanjut', next);
+                                            }}
+                                            className="sm:col-span-3 px-2 py-1.5 rounded-[4px] bg-[var(--surface)] border border-[var(--border)] text-xs text-[var(--text)]"
+                                        >
+                                            <option value="">-- PJ --</option>
+                                            {pesertaOptions.map((p) => (
+                                                <option key={p.id} value={p.id}>{p.name}</option>
+                                            ))}
+                                        </select>
+                                        <input
+                                            type="date"
+                                            value={tl.tenggat}
+                                            onChange={(e) => {
+                                                const next = [...form.data.tindak_lanjut];
+                                                next[idx] = { ...next[idx], tenggat: e.target.value };
+                                                form.setData('tindak_lanjut', next);
+                                            }}
+                                            className="sm:col-span-3 px-2 py-1.5 rounded-[4px] bg-[var(--surface)] border border-[var(--border)] text-xs text-[var(--text)]"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                form.setData(
+                                                    'tindak_lanjut',
+                                                    form.data.tindak_lanjut.filter((_, i) => i !== idx),
+                                                )
+                                            }
+                                            className="sm:col-span-1 text-red-500 text-xs font-semibold"
+                                        >
+                                            Hapus
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+
+                            {/* Lampiran */}
+                            <div>
+                                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
+                                    Lampiran (Foto / PDF, maks 5 MB)
+                                </label>
+                                <input
+                                    type="file"
+                                    accept=".pdf,image/jpeg,image/png,image/webp"
+                                    onChange={(e) => form.setData('lampiran', e.target.files?.[0] ?? null)}
+                                    className="w-full text-xs text-[var(--text-secondary)]"
+                                />
+                                {form.errors.lampiran && <p className="text-xs text-red-500 mt-1">{form.errors.lampiran}</p>}
+                            </div>
+
+                            <div className="pt-4 border-t border-[var(--border)] flex flex-wrap items-center justify-end gap-2">
+                                <button
+                                    type="button"
+                                    disabled={form.processing}
+                                    onClick={(e) => submitNotulensi(e, 'draf')}
+                                    className="editorial-btn-secondary px-4 py-2.5 text-xs font-semibold"
+                                >
+                                    Simpan Draf
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={form.processing}
+                                    onClick={(e) => submitNotulensi(e, 'terbit')}
+                                    className="editorial-btn-primary px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.06em]"
+                                >
+                                    {form.processing ? 'Menyimpan...' : 'Terbitkan Notulensi'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* DETAIL MODAL (TERMASUK KOMENTAR & RIWAYAT) */}
+            {detailItem && (
+                <div className="fixed inset-0 z-[9990] bg-[#0A1128]/75 flex items-center justify-center p-4" onClick={() => setDetailItem(null)}>
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="modal-enter w-full max-w-3xl max-h-[90vh] bg-[var(--surface)] border border-[var(--border)] rounded-[6px] flex flex-col overflow-hidden shadow-2xl"
+                    >
+                        <div className="px-6 py-4 border-b border-[var(--border)] bg-[var(--surface-alt)] flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                                <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)]">
+                                    {detailItem.tipe_rapat} • {detailItem.tanggal_label} {detailItem.jam_rapat ? `• ${detailItem.jam_rapat}` : ''}
+                                </span>
+                                <h2 className="font-serif text-2xl font-semibold text-[var(--text)] truncate">{detailItem.judul}</h2>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                                <a href={detailItem.pdf_url} className="editorial-btn-primary px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1">
+                                    <Download size={13} /> PDF
+                                </a>
+                                <button
+                                    type="button"
+                                    onClick={() => setDetailItem(null)}
+                                    className="w-8 h-8 rounded-[4px] border border-[var(--border)] flex items-center justify-center text-[var(--text)]"
+                                >
+                                    <X size={16} />
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className="flex-1 overflow-y-auto p-6 space-y-5 text-sm">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-[var(--bg)] p-3.5 rounded-[4px] border border-[var(--border)]">
+                                <div><span className="text-[var(--text-secondary)]">Tempat:</span> <strong className="text-[var(--text)]">{detailItem.tempat}</strong></div>
+                                <div><span className="text-[var(--text-secondary)]">Notulis:</span> <strong className="text-[var(--text)]">{detailItem.notulis?.name || '-'}</strong></div>
+                                <div className="sm:col-span-2">
+                                    <span className="text-[var(--text-secondary)]">Peserta:</span>{' '}
+                                    <strong className="text-[var(--text)]">
+                                        {detailItem.peserta.length > 0 ? detailItem.peserta.map((p) => p.name).join(', ') : detailItem.peserta_hadir || '-'}
+                                    </strong>
+                                </div>
+                            </div>
+
+                            <div>
+                                <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)] mb-1">Agenda</h4>
+                                <p className="whitespace-pre-line text-[var(--text)]">{detailItem.agenda}</p>
+                            </div>
+
+                            {detailItem.pembahasan && (
                                 <div>
-                                    <h4 className="font-bold text-slate-800 text-sm mb-1">Daftar Kehadiran:</h4>
-                                    <p className="text-slate-600 text-xs leading-relaxed bg-slate-50 p-3 rounded-xl">
-                                        {selectedDetail.peserta_hadir}
-                                    </p>
+                                    <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)] mb-1">Pembahasan</h4>
+                                    <p className="whitespace-pre-line text-[var(--text)]">{detailItem.pembahasan}</p>
                                 </div>
                             )}
 
-                            {selectedDetail.file_lampiran_url && (
-                                <div className="pt-2">
+                            <div>
+                                <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)] mb-1">Keputusan</h4>
+                                <p className="whitespace-pre-line text-[var(--text)]">{detailItem.hasil_keputusan || '-'}</p>
+                            </div>
+
+                            {detailItem.tindak_lanjut.length > 0 && (
+                                <div>
+                                    <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)] mb-2">Tindak Lanjut</h4>
+                                    <div className="divide-y divide-[var(--border)] border border-[var(--border)] rounded-[4px] bg-[var(--bg)]">
+                                        {detailItem.tindak_lanjut.map((tl, idx) => (
+                                            <div key={idx} className="p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                                <span className="font-medium text-[var(--text)]">{tl.uraian}</span>
+                                                <span className="text-[var(--text-secondary)]">
+                                                    PJ: <strong>{tl.penanggung_jawab_nama || '-'}</strong> {tl.tenggat ? `• Tenggat: ${tl.tenggat}` : ''}
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
+                            {detailItem.lampiran_url && (
+                                <div>
                                     <a
-                                        href={selectedDetail.file_lampiran_url}
+                                        href={detailItem.lampiran_url}
                                         target="_blank"
                                         rel="noreferrer"
-                                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-50 text-[#0054d6] font-semibold text-xs hover:bg-blue-100 transition-colors"
+                                        className="editorial-btn-secondary px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5"
                                     >
-                                        <span className="material-symbols-outlined text-[16px]">attachment</span>
-                                        <span>Buka Dokumen / Berkas Lampiran</span>
+                                        <FileText size={14} /> Lampiran: {detailItem.lampiran_name || 'Unduh Berkas'}
                                     </a>
                                 </div>
                             )}
-                        </div>
 
-                        <div className="mt-6 pt-4 border-t border-slate-100 flex justify-end">
-                            <button
-                                type="button"
-                                onClick={() => setSelectedDetail(null)}
-                                className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold transition-colors"
-                            >
-                                Tutup
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Modal Tambah Notulensi */}
-            {showCreateModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-200">
-                    <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-lg w-full shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">
-                        <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                            <h3 className="text-lg font-bold text-slate-800">Buat Risalah Notulensi Baru</h3>
-                            <button
-                                type="button"
-                                onClick={() => setShowCreateModal(false)}
-                                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center"
-                            >
-                                <span className="material-symbols-outlined text-[18px]">close</span>
-                            </button>
-                        </div>
-
-                        <form onSubmit={handleCreateSubmit} className="mt-5 flex flex-col gap-4">
-                            <div>
-                                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                    Judul Notulensi Rapat <span className="text-red-500">*</span>
-                                </label>
-                                <input
-                                    type="text"
-                                    value={createForm.data.judul}
-                                    onChange={(e) => createForm.setData('judul', e.target.value)}
-                                    className="w-full px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                    placeholder="Contoh: Rapat Koordinasi Persiapan Workshop Robotika"
-                                    required
-                                />
-                                {createForm.errors.judul && (
-                                    <p className="text-xs text-red-500 mt-1">{createForm.errors.judul}</p>
-                                )}
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-3">
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                        Tipe Rapat <span className="text-red-500">*</span>
-                                    </label>
-                                    <select
-                                        value={createForm.data.tipe_rapat}
-                                        onChange={(e) => createForm.setData('tipe_rapat', e.target.value)}
-                                        className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                        required
+                            {/* Komentar Singkat */}
+                            <div className="pt-4 border-t border-[var(--border)] space-y-3">
+                                <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)]">
+                                    Komentar Pengurus &amp; Pembina ({detailItem.komentar.length})
+                                </h4>
+                                <form onSubmit={submitComment} className="flex gap-2">
+                                    <input
+                                        type="text"
+                                        value={commentForm.data.isi}
+                                        onChange={(e) => commentForm.setData('isi', e.target.value)}
+                                        placeholder="Tulis komentar atau catatan singkat..."
+                                        className="flex-1 px-3 py-2 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] text-xs text-[var(--text)]"
+                                    />
+                                    <button
+                                        type="submit"
+                                        disabled={commentForm.processing || !commentForm.data.isi.trim()}
+                                        className="editorial-btn-primary px-4 py-2 text-xs font-semibold disabled:opacity-50"
                                     >
-                                        <option value="Rapat Pleno">Rapat Pleno</option>
-                                        <option value="Rapat Divisi">Rapat Divisi</option>
-                                        <option value="Rapat Evaluasi">Rapat Evaluasi</option>
-                                        <option value="Rapat Khusus">Rapat Khusus</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                        Divisi Terkait
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={createForm.data.divisi}
-                                        onChange={(e) => createForm.setData('divisi', e.target.value)}
-                                        className="w-full px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                        placeholder="Seluruh Divisi / IoT & Robotika"
-                                    />
+                                        Kirim
+                                    </button>
+                                </form>
+                                <div className="space-y-2">
+                                    {detailItem.komentar.map((k) => (
+                                        <div key={k.id} className="p-3 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] text-xs space-y-1">
+                                            <div className="flex items-center justify-between">
+                                                <strong className="text-[var(--text)]">{k.user_name}</strong>
+                                                <span className="text-[10px] text-[var(--text-secondary)]">{k.created_at}</span>
+                                            </div>
+                                            <p className="text-[var(--text-secondary)]">{k.isi}</p>
+                                        </div>
+                                    ))}
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-3">
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                        Tanggal Rapat <span className="text-red-500">*</span>
-                                    </label>
-                                    <input
-                                        type="date"
-                                        value={createForm.data.tanggal_rapat}
-                                        onChange={(e) => createForm.setData('tanggal_rapat', e.target.value)}
-                                        className="w-full px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                        required
-                                    />
+                            {/* Riwayat Perubahan */}
+                            {detailItem.riwayat.length > 0 && (
+                                <div className="pt-4 border-t border-[var(--border)] space-y-2">
+                                    <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
+                                        Riwayat Perubahan
+                                    </h4>
+                                    <ul className="space-y-1 text-xs text-[var(--text-secondary)]">
+                                        {detailItem.riwayat.map((r) => (
+                                            <li key={r.id} className="flex items-center gap-2">
+                                                <CheckCircle2 size={12} className="text-[var(--accent)] shrink-0" />
+                                                <span>
+                                                    <strong className="text-[var(--text)]">{r.user_name}</strong> — {r.ringkasan} ({r.created_at})
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
                                 </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                        Tempat <span className="text-red-500">*</span>
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={createForm.data.tempat}
-                                        onChange={(e) => createForm.setData('tempat', e.target.value)}
-                                        className="w-full px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                        placeholder="Ruang Workshop FKTP"
-                                        required
-                                    />
-                                </div>
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                    Agenda Bahasan <span className="text-red-500">*</span>
-                                </label>
-                                <textarea
-                                    value={createForm.data.agenda}
-                                    onChange={(e) => createForm.setData('agenda', e.target.value)}
-                                    rows={3}
-                                    className="w-full px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                    placeholder="Rincian poin-poin agenda yang dibahas..."
-                                    required
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                    Hasil & Keputusan Rapat <span className="text-red-500">*</span>
-                                </label>
-                                <textarea
-                                    value={createForm.data.hasil_keputusan}
-                                    onChange={(e) => createForm.setData('hasil_keputusan', e.target.value)}
-                                    rows={3}
-                                    className="w-full px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                    placeholder="Kesepakatan, tugas penanggung jawab, dan tindak lanjut..."
-                                    required
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                    Peserta Hadir (Opsional)
-                                </label>
-                                <input
-                                    type="text"
-                                    value={createForm.data.peserta_hadir}
-                                    onChange={(e) => createForm.setData('peserta_hadir', e.target.value)}
-                                    className="w-full px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                    placeholder="Contoh: 15 Pengurus, Pembina, Mentor"
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                    Tautan Berkas Lampiran (Opsional)
-                                </label>
-                                <input
-                                    type="text"
-                                    value={createForm.data.file_lampiran_url}
-                                    onChange={(e) => createForm.setData('file_lampiran_url', e.target.value)}
-                                    className="w-full px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                    placeholder="https://drive.google.com/..."
-                                />
-                            </div>
-
-                            <div className="flex items-center justify-end gap-3 mt-3">
-                                <button
-                                    type="button"
-                                    onClick={() => setShowCreateModal(false)}
-                                    className="px-5 py-2.5 rounded-xl text-slate-600 hover:bg-slate-100 text-sm font-semibold transition-colors"
-                                >
-                                    Batal
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={createForm.processing}
-                                    className="px-6 py-2.5 rounded-xl bg-[#0054d6] hover:bg-blue-700 text-white text-sm font-semibold shadow-md transition-all disabled:opacity-50"
-                                >
-                                    {createForm.processing ? 'Menyimpan...' : 'Simpan Notulensi'}
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
-
-            {/* Modal Edit Notulensi */}
-            {showEditModal && editingItem && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-200">
-                    <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-lg w-full shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">
-                        <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                            <div>
-                                <h3 className="text-lg font-bold text-slate-800">Edit Notulensi Rapat</h3>
-                                <p className="text-xs text-slate-400">Perbarui agenda, tempat, atau hasil keputusan</p>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setShowEditModal(false);
-                                    setEditingItem(null);
-                                }}
-                                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center"
-                            >
-                                <span className="material-symbols-outlined text-[18px]">close</span>
-                            </button>
+                            )}
                         </div>
-
-                        <form onSubmit={handleEditSubmit} className="mt-5 flex flex-col gap-4">
-                            <div>
-                                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                    Judul Notulensi Rapat <span className="text-red-500">*</span>
-                                </label>
-                                <input
-                                    type="text"
-                                    value={editForm.data.judul}
-                                    onChange={(e) => editForm.setData('judul', e.target.value)}
-                                    className="w-full px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                    required
-                                />
-                                {editForm.errors.judul && (
-                                    <p className="text-xs text-red-500 mt-1">{editForm.errors.judul}</p>
-                                )}
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-3">
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                        Tipe Rapat <span className="text-red-500">*</span>
-                                    </label>
-                                    <select
-                                        value={editForm.data.tipe_rapat}
-                                        onChange={(e) => editForm.setData('tipe_rapat', e.target.value)}
-                                        className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                        required
-                                    >
-                                        <option value="Rapat Pleno">Rapat Pleno</option>
-                                        <option value="Rapat Divisi">Rapat Divisi</option>
-                                        <option value="Rapat Evaluasi">Rapat Evaluasi</option>
-                                        <option value="Rapat Khusus">Rapat Khusus</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                        Divisi Terkait
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={editForm.data.divisi}
-                                        onChange={(e) => editForm.setData('divisi', e.target.value)}
-                                        className="w-full px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-3">
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                        Tanggal Rapat <span className="text-red-500">*</span>
-                                    </label>
-                                    <input
-                                        type="date"
-                                        value={editForm.data.tanggal_rapat}
-                                        onChange={(e) => editForm.setData('tanggal_rapat', e.target.value)}
-                                        className="w-full px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                        required
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                        Tempat <span className="text-red-500">*</span>
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={editForm.data.tempat}
-                                        onChange={(e) => editForm.setData('tempat', e.target.value)}
-                                        className="w-full px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                        required
-                                    />
-                                </div>
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                    Agenda Bahasan <span className="text-red-500">*</span>
-                                </label>
-                                <textarea
-                                    value={editForm.data.agenda}
-                                    onChange={(e) => editForm.setData('agenda', e.target.value)}
-                                    rows={3}
-                                    className="w-full px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                    required
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                    Hasil & Keputusan Rapat <span className="text-red-500">*</span>
-                                </label>
-                                <textarea
-                                    value={editForm.data.hasil_keputusan}
-                                    onChange={(e) => editForm.setData('hasil_keputusan', e.target.value)}
-                                    rows={3}
-                                    className="w-full px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                    required
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                    Peserta Hadir (Opsional)
-                                </label>
-                                <input
-                                    type="text"
-                                    value={editForm.data.peserta_hadir}
-                                    onChange={(e) => editForm.setData('peserta_hadir', e.target.value)}
-                                    className="w-full px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                                    Tautan Berkas Lampiran (Opsional)
-                                </label>
-                                <input
-                                    type="text"
-                                    value={editForm.data.file_lampiran_url}
-                                    onChange={(e) => editForm.setData('file_lampiran_url', e.target.value)}
-                                    className="w-full px-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                />
-                            </div>
-
-                            <div className="flex items-center justify-end gap-3 mt-3">
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setShowEditModal(false);
-                                        setEditingItem(null);
-                                    }}
-                                    className="px-5 py-2.5 rounded-xl text-slate-600 hover:bg-slate-100 text-sm font-semibold transition-colors"
-                                >
-                                    Batal
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={editForm.processing}
-                                    className="px-6 py-2.5 rounded-xl bg-[#0054d6] hover:bg-blue-700 text-white text-sm font-semibold shadow-md transition-all disabled:opacity-50"
-                                >
-                                    {editForm.processing ? 'Menyimpan...' : 'Simpan Perubahan'}
-                                </button>
-                            </div>
-                        </form>
                     </div>
                 </div>
             )}

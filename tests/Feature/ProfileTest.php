@@ -20,6 +20,7 @@ test('profile information can be updated', function () {
         ->patch('/profile', [
             'name' => 'Test User',
             'email' => 'test@example.com',
+            'current_password' => 'password',
         ]);
 
     $response
@@ -41,6 +42,7 @@ test('email verification status is unchanged when the email address is unchanged
         ->patch('/profile', [
             'name' => 'Test User',
             'email' => $user->email,
+            'current_password' => 'password',
         ]);
 
     $response
@@ -82,4 +84,18 @@ test('correct password must be provided to delete account', function () {
         ->assertRedirect('/profile');
 
     $this->assertNotNull($user->fresh());
+});
+
+test('updating profile information requires valid current password', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->patch('/profile', [
+            'name' => 'Nama Baru',
+            'email' => 'baru@example.com',
+            'current_password' => 'salah-password',
+        ])
+        ->assertSessionHasErrors('current_password');
+
+    expect($user->fresh()->name)->not->toBe('Nama Baru');
 });

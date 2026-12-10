@@ -32,8 +32,6 @@ class PortofolioStoreRequest extends FormRequest
     {
         $isUpdate = $this->route('portofolio') !== null;
         $hasLinkOrImage = ! empty($this->input('tautan_eksternal')) || $this->hasFile('gambar_portofolio');
-        $uploadedFile = $this->file('file_portofolio');
-        $isVideo = $uploadedFile !== null && str_starts_with((string) $uploadedFile->getMimeType(), 'video/');
 
         return [
             'judul' => ['required', 'string', 'min:3', 'max:150'],
@@ -45,7 +43,6 @@ class PortofolioStoreRequest extends FormRequest
             'tautan_eksternal' => ['nullable', 'url', 'max:255'],
             'tanggal_karya' => ['nullable', 'date'],
             'reason' => ['nullable', 'string', 'max:500'],
-            'video_duration' => ['nullable', 'numeric', 'min:0', 'max:60'],
             'gambar_portofolio' => [
                 'nullable',
                 'file',
@@ -56,8 +53,8 @@ class PortofolioStoreRequest extends FormRequest
             'file_portofolio' => [
                 $isUpdate || $hasLinkOrImage ? 'nullable' : 'required',
                 'file',
-                'mimes:pdf,jpg,jpeg,png,webp,mp4,webm,mov',
-                $isVideo ? 'max:25600' : 'max:5120',
+                'mimes:pdf,jpg,jpeg,png,webp',
+                'max:5120',
             ],
         ];
     }
@@ -78,11 +75,13 @@ class PortofolioStoreRequest extends FormRequest
             'kategori.max' => 'Kategori maksimal 80 karakter.',
             'tautan_eksternal.url' => 'Format tautan eksternal tidak valid (harus diawali http:// atau https://).',
             'tanggal_karya.date' => 'Format tanggal karya tidak valid.',
-            'file_portofolio.required' => 'Berkas portofolio (PDF, gambar, video) atau tautan wajib diisi.',
+            'gambar_portofolio.image' => 'Gambar pratinjau harus berupa gambar yang valid.',
+            'gambar_portofolio.mimes' => 'Gambar pratinjau hanya mendukung format JPG, PNG, atau WEBP.',
+            'gambar_portofolio.max' => 'Ukuran gambar pratinjau maksimal 5 MB.',
+            'file_portofolio.required' => 'Berkas portofolio (PDF atau gambar) atau tautan eksternal wajib diisi.',
             'file_portofolio.file' => 'Berkas portofolio harus berupa file yang valid.',
-            'file_portofolio.mimes' => 'Berkas portofolio hanya mendukung format PDF, JPG, PNG, WEBP, MP4, WEBM, atau MOV.',
-            'file_portofolio.max' => 'Ukuran berkas melebihi batas (maks 5 MB untuk PDF/gambar, maks 25 MB untuk video).',
-            'video_duration.max' => 'Durasi video portofolio maksimal 1 menit (60 detik).',
+            'file_portofolio.mimes' => 'Berkas portofolio hanya mendukung format PDF, JPG, PNG, atau WEBP.',
+            'file_portofolio.max' => 'Ukuran berkas portofolio maksimal 5 MB.',
         ];
     }
 }

@@ -23,6 +23,11 @@ class Portofolio extends Model
         'tahun',
         'gambar_path',
         'file_path',
+        'original_file_path',
+        'watermark_paths',
+        'watermark_cover_path',
+        'watermark_status',
+        'watermark_error',
         'file_name',
         'mime_type',
         'file_size',
@@ -36,6 +41,7 @@ class Portofolio extends Model
             'tanggal_karya' => 'date',
             'file_size' => 'integer',
             'tahun' => 'integer',
+            'watermark_paths' => 'array',
         ];
     }
 

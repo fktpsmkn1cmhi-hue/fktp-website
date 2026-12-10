@@ -1,14 +1,16 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import PublicLayout from '@/Layouts/PublicLayout';
 import ProfilPopupModal, {
     ProfilPopupMember,
     getStatusVisual,
 } from '@/Components/ProfilPopupModal';
+import { PageProps } from '@/types';
 import {
     ChevronRight,
     FileText,
     Home as HomeIcon,
+    Mail,
     Search,
     Users,
     X,
@@ -71,6 +73,8 @@ export default function AnggotaKatalogIndex({
     divisiOptions = [],
     keahlianOptions = [],
 }: Props) {
+    const { auth } = usePage<PageProps>().props;
+    const isLoggedIn = Boolean(auth?.user);
     const [search, setSearch] = useState(filters.search || '');
     const [status, setStatus] = useState(filters.status || '');
     const [angkatan, setAngkatan] = useState(filters.angkatan || '');
@@ -84,6 +88,18 @@ export default function AnggotaKatalogIndex({
 
     const selectedMember =
         selectedMemberIndex !== null ? members.data[selectedMemberIndex] ?? null : null;
+
+    const handleOpenProfile = (member: ProfilPopupMember, memberIdx: number) => {
+        if (!isLoggedIn || member.requires_login) {
+            if (member.id) {
+                router.visit(route('profil.show', member.id));
+            } else {
+                router.visit(route('login'));
+            }
+            return;
+        }
+        setSelectedMemberIndex(memberIdx);
+    };
 
     useEffect(() => {
         const trimmed = search.trim();
@@ -443,72 +459,89 @@ export default function AnggotaKatalogIndex({
 
                                                 {/* Biodata singkat: klik keahlian untuk langsung memfilter; hover/tap membuka sisa keahlian */}
                                                 <div className="mt-4 pt-3 border-t border-[var(--border)] w-full flex-1 flex flex-col justify-between gap-3">
-                                                    <div className="flex flex-wrap items-center justify-center gap-1.5">
-                                                        {visibleSkills.length > 0 ? (
-                                                            <>
-                                                                {visibleSkills.map((sk, i) => (
-                                                                    <button
-                                                                        key={i}
-                                                                        type="button"
-                                                                        onClick={() => {
-                                                                            setKeahlian(sk);
-                                                                            applyFilters({ keahlian: sk });
-                                                                        }}
-                                                                        title={`Filter keahlian: ${sk}`}
-                                                                        className={`px-2 py-0.5 rounded-[4px] border text-[11px] font-medium transition-colors cursor-pointer ${
-                                                                            keahlian.toLowerCase() === sk.toLowerCase()
-                                                                                ? 'bg-[var(--btn-primary)] text-[var(--btn-primary-text)] border-[var(--btn-primary)]'
-                                                                                : 'bg-[var(--surface-alt)] border-[var(--border)] text-[var(--text)] hover:border-[var(--btn-primary)] hover:text-[var(--btn-primary)]'
-                                                                        }`}
-                                                                    >
-                                                                        {sk}
-                                                                    </button>
-                                                                ))}
-                                                                {!isExpanded && extraSkills.length > 0 && (
-                                                                    <>
-                                                                        {extraSkills.map((sk, i) => (
-                                                                            <button
-                                                                                key={`extra-${i}`}
-                                                                                type="button"
-                                                                                onClick={() => {
-                                                                                    setKeahlian(sk);
-                                                                                    applyFilters({ keahlian: sk });
-                                                                                }}
-                                                                                title={`Filter keahlian: ${sk}`}
-                                                                                className="hidden group-hover:inline-flex px-2 py-0.5 rounded-[4px] border border-[var(--border)] bg-[var(--surface-alt)] text-[11px] font-medium text-[var(--text)] hover:border-[var(--btn-primary)] hover:text-[var(--btn-primary)] transition-colors cursor-pointer"
-                                                                            >
-                                                                                {sk}
-                                                                            </button>
-                                                                        ))}
+                                                    {isLoggedIn ? (
+                                                        <div className="flex flex-wrap items-center justify-center gap-1.5">
+                                                            {visibleSkills.length > 0 ? (
+                                                                <>
+                                                                    {visibleSkills.map((sk, i) => (
                                                                         <button
+                                                                            key={i}
                                                                             type="button"
-                                                                            onClick={() =>
-                                                                                setExpandedSkillCardId(member.id ?? null)
-                                                                            }
-                                                                            className="group-hover:hidden px-2 py-0.5 rounded-[4px] bg-[var(--btn-primary)]/10 text-[var(--btn-primary)] text-[11px] font-semibold cursor-pointer"
-                                                                            aria-label={`Tampilkan ${remainingCount} keahlian lainnya`}
+                                                                            onClick={() => {
+                                                                                setKeahlian(sk);
+                                                                                applyFilters({ keahlian: sk });
+                                                                            }}
+                                                                            title={`Filter keahlian: ${sk}`}
+                                                                            className={`px-2 py-0.5 rounded-[4px] border text-[11px] font-medium transition-colors cursor-pointer ${
+                                                                                keahlian.toLowerCase() === sk.toLowerCase()
+                                                                                    ? 'bg-[var(--btn-primary)] text-[var(--btn-primary-text)] border-[var(--btn-primary)]'
+                                                                                    : 'bg-[var(--surface-alt)] border-[var(--border)] text-[var(--text)] hover:border-[var(--btn-primary)] hover:text-[var(--btn-primary)]'
+                                                                            }`}
                                                                         >
-                                                                            +{remainingCount}
+                                                                            {sk}
                                                                         </button>
-                                                                    </>
-                                                                )}
-                                                            </>
-                                                        ) : (
-                                                            <span className="text-xs text-[var(--text-secondary)] italic">
-                                                                Keahlian belum diisi
-                                                            </span>
-                                                        )}
-                                                    </div>
+                                                                    ))}
+                                                                    {!isExpanded && extraSkills.length > 0 && (
+                                                                        <>
+                                                                            {extraSkills.map((sk, i) => (
+                                                                                <button
+                                                                                    key={`extra-${i}`}
+                                                                                    type="button"
+                                                                                    onClick={() => {
+                                                                                        setKeahlian(sk);
+                                                                                        applyFilters({ keahlian: sk });
+                                                                                    }}
+                                                                                    title={`Filter keahlian: ${sk}`}
+                                                                                    className="hidden group-hover:inline-flex px-2 py-0.5 rounded-[4px] border border-[var(--border)] bg-[var(--surface-alt)] text-[11px] font-medium text-[var(--text)] hover:border-[var(--btn-primary)] hover:text-[var(--btn-primary)] transition-colors cursor-pointer"
+                                                                                >
+                                                                                    {sk}
+                                                                                </button>
+                                                                            ))}
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() =>
+                                                                                    setExpandedSkillCardId(member.id ?? null)
+                                                                                }
+                                                                                className="group-hover:hidden px-2 py-0.5 rounded-[4px] bg-[var(--btn-primary)]/10 text-[var(--btn-primary)] text-[11px] font-semibold cursor-pointer"
+                                                                                aria-label={`Tampilkan ${remainingCount} keahlian lainnya`}
+                                                                            >
+                                                                                +{remainingCount}
+                                                                            </button>
+                                                                        </>
+                                                                    )}
+                                                                </>
+                                                            ) : (
+                                                                <span className="text-xs text-[var(--text-secondary)] italic">
+                                                                    Keahlian belum diisi
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    ) : (
+                                                        <p className="text-[11px] text-[var(--text-secondary)]">
+                                                            Masuk untuk melihat detail profil &amp; keahlian
+                                                        </p>
+                                                    )}
 
                                                     <div className="space-y-3 pt-2">
-                                                        <div className="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-[var(--text-secondary)]">
-                                                            <FileText size={13} className="text-[var(--btn-primary)]" />
-                                                            <span>{member.portofolios_count ?? 0} Portofolio</span>
+                                                        <div className="inline-flex items-center justify-center gap-3 text-xs font-medium text-[var(--text-secondary)]">
+                                                            <span className="inline-flex items-center gap-1.5">
+                                                                <FileText size={13} className="text-[var(--btn-primary)]" />
+                                                                <span>{member.portofolios_count ?? 0} Portofolio</span>
+                                                            </span>
+                                                            {member.has_email_kontak && (
+                                                                <span
+                                                                    title="Tersedia email kontak (masuk untuk menghubungi)"
+                                                                    aria-label="Tersedia email kontak"
+                                                                    className="inline-flex items-center justify-center w-6 h-6 rounded-[4px] border border-[var(--border)] bg-[var(--surface-alt)] text-[var(--btn-primary)]"
+                                                                >
+                                                                    <Mail size={12} />
+                                                                </span>
+                                                            )}
                                                         </div>
 
                                                         <button
                                                             type="button"
-                                                            onClick={() => setSelectedMemberIndex(memberIdx)}
+                                                            onClick={() => handleOpenProfile(member, memberIdx)}
                                                             className="w-full editorial-btn-primary py-2.5 px-4 text-xs font-semibold uppercase tracking-[0.08em] cursor-pointer"
                                                         >
                                                             Lihat Profil

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\Role;
+use App\Models\Concerns\TracksDeletedBy;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,7 +17,7 @@ use Laravel\Sanctum\HasApiTokens;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, Notifiable, SoftDeletes;
+    use HasApiTokens, HasFactory, Notifiable, SoftDeletes, TracksDeletedBy;
 
     /**
      * The attributes that are mass assignable.
@@ -120,6 +121,42 @@ class User extends Authenticatable
     public function isPengurusInti(): bool
     {
         return $this->isAuthorizedOfficer();
+    }
+
+    public function isSekretaris(): bool
+    {
+        $role = is_string($this->role) ? $this->role : $this->role?->value;
+        $jabatan = strtolower(trim((string) ($this->anggotaProfile?->jabatan ?? '')));
+
+        if (in_array($role, ['admin', 'pengurus'], true) && str_contains($jabatan, 'sekretaris')) {
+            return true;
+        }
+
+        return $this->isAdmin() && ($jabatan === '' || $jabatan === 'admin');
+    }
+
+    public function isBendahara(): bool
+    {
+        $role = is_string($this->role) ? $this->role : $this->role?->value;
+        $jabatan = strtolower(trim((string) ($this->anggotaProfile?->jabatan ?? '')));
+
+        if (in_array($role, ['admin', 'pengurus'], true) && str_contains($jabatan, 'bendahara')) {
+            return true;
+        }
+
+        return $this->isAdmin() && ($jabatan === '' || $jabatan === 'admin');
+    }
+
+    public function canUploadLaporan(): bool
+    {
+        return $this->isSekretaris() || $this->isBendahara();
+    }
+
+    public function isPengurusOrPembina(): bool
+    {
+        $role = is_string($this->role) ? $this->role : $this->role?->value;
+
+        return in_array($role, ['admin', 'pengurus', 'mentor'], true);
     }
 
     public function canRecordDiwakilkan(): bool

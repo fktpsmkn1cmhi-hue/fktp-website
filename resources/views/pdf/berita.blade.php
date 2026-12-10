@@ -192,7 +192,7 @@
     @endforelse
 
     <div class="footer">
-        Dicetak secara otomatis dari Website Resmi FKTP SMKN 1 Cimahi Periode 2026. Seluruh hak cipta dilindungi.
+        Dicetak secara otomatis dari Website Resmi FKTP SMKN 1 Cimahi Tahun 2026. Seluruh hak cipta dilindungi.
     </div>
 </body>
 </html>

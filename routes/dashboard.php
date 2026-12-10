@@ -3,6 +3,7 @@
 use App\Http\Controllers\Dashboard\AnggotaDashboardController;
 use App\Http\Controllers\Dashboard\BeritaDashboardController;
 use App\Http\Controllers\Dashboard\DokumentasiDashboardController;
+use App\Http\Controllers\Dashboard\KeuanganDashboardController;
 use App\Http\Controllers\Dashboard\KredensialMemberController;
 use App\Http\Controllers\Dashboard\KumpulRutinDashboardController;
 use App\Http\Controllers\Dashboard\LaporanDashboardController;
@@ -29,9 +30,16 @@ Route::middleware(['auth', 'role:admin,pengurus,mentor,anggota'])->prefix('dashb
     Route::delete('/tong-sampah/{modul}/{id}/force', [TongSampahDashboardController::class, 'forceDelete'])->name('tong-sampah.force-delete');
     Route::post('/tong-sampah/empty', [TongSampahDashboardController::class, 'emptyTrash'])->name('tong-sampah.empty');
 
-    // Laporan (LPJ, Proposal, Keuangan)
+    // Laporan (Perpustakaan Template & Laporan Terisi - dikelola Sekretaris)
     Route::get('/laporan', [LaporanDashboardController::class, 'index'])->name('laporan');
     Route::post('/laporan', [LaporanDashboardController::class, 'store'])->name('laporan.store');
+    Route::post('/laporan/template', [LaporanDashboardController::class, 'storeTemplate'])->name('laporan.template.store');
+    Route::post('/laporan/template/{template}/versi', [LaporanDashboardController::class, 'storeTemplateVersion'])->name('laporan.template.versi.store');
+    Route::post('/laporan/template/{template}/versi/{versi}/aktifkan', [LaporanDashboardController::class, 'activateTemplateVersion'])->name('laporan.template.versi.activate');
+    Route::delete('/laporan/template/{template}', [LaporanDashboardController::class, 'destroyTemplate'])->name('laporan.template.destroy');
+    Route::get('/laporan/template/{template}/download', [LaporanDashboardController::class, 'downloadActiveTemplate'])->name('laporan.template.download');
+    Route::get('/laporan/template/versi/{versi}/download', [LaporanDashboardController::class, 'downloadTemplateVersion'])->name('laporan.template.versi.download');
+    Route::get('/laporan/{laporan}/download', [LaporanDashboardController::class, 'downloadLaporan'])->name('laporan.download');
     Route::post('/laporan/{laporan}', [LaporanDashboardController::class, 'update'])->name('laporan.update');
     Route::delete('/laporan/{laporan}', [LaporanDashboardController::class, 'destroy'])->name('laporan.destroy');
     Route::post('/laporan/{id}/restore', [LaporanDashboardController::class, 'restore'])->name('laporan.restore');
@@ -90,13 +98,38 @@ Route::middleware(['auth', 'role:admin,pengurus,mentor,anggota'])->prefix('dashb
     Route::post('/kumpul-rutin/{id}/restore', [KumpulRutinDashboardController::class, 'restore'])->name('kumpul-rutin.restore');
     Route::delete('/kumpul-rutin/{id}/force', [KumpulRutinDashboardController::class, 'forceDelete'])->name('kumpul-rutin.force-delete');
 
-    // Notulensi Rapat (Dinonaktifkan / Dihapus sesuai arahan)
-    // Route::get('/notulensi', [NotulensiDashboardController::class, 'index'])->name('notulensi');
-    // Route::post('/notulensi', [NotulensiDashboardController::class, 'store'])->name('notulensi.store');
-    // Route::post('/notulensi/{notulensi}', [NotulensiDashboardController::class, 'update'])->name('notulensi.update');
-    // Route::delete('/notulensi/{notulensi}', [NotulensiDashboardController::class, 'destroy'])->name('notulensi.destroy');
-    // Route::post('/notulensi/{id}/restore', [NotulensiDashboardController::class, 'restore'])->name('notulensi.restore');
-    // Route::delete('/notulensi/{id}/force', [NotulensiDashboardController::class, 'forceDelete'])->name('notulensi.force-delete');
+    // Notulensi Rapat (dikelola Sekretaris, dibaca semua Pengurus & Pembina)
+    Route::get('/notulensi', [NotulensiDashboardController::class, 'index'])->name('notulensi');
+    Route::post('/notulensi/autosave', [NotulensiDashboardController::class, 'autosave'])->name('notulensi.autosave');
+    Route::post('/notulensi', [NotulensiDashboardController::class, 'store'])->name('notulensi.store');
+    Route::post('/notulensi/{notulensi}/komentar', [NotulensiDashboardController::class, 'storeKomentar'])->name('notulensi.komentar');
+    Route::get('/notulensi/{notulensi}/lampiran', [NotulensiDashboardController::class, 'downloadLampiran'])->name('notulensi.lampiran');
+    Route::get('/notulensi/{notulensi}/pdf', [NotulensiDashboardController::class, 'exportPdf'])->name('notulensi.pdf');
+    Route::post('/notulensi/{notulensi}', [NotulensiDashboardController::class, 'update'])->name('notulensi.update');
+    Route::delete('/notulensi/{notulensi}', [NotulensiDashboardController::class, 'destroy'])->name('notulensi.destroy');
+    Route::post('/notulensi/{id}/restore', [NotulensiDashboardController::class, 'restore'])->name('notulensi.restore');
+    Route::delete('/notulensi/{id}/force', [NotulensiDashboardController::class, 'forceDelete'])->name('notulensi.force-delete');
+
+    // Keuangan & Kas Anggota (dikelola Bendahara, ringkasan Pengurus/Pembina, kas pribadi Anggota)
+    Route::get('/keuangan', [KeuanganDashboardController::class, 'index'])->name('keuangan');
+    Route::post('/keuangan/pengaturan', [KeuanganDashboardController::class, 'updateSettings'])->name('keuangan.pengaturan');
+    Route::post('/keuangan/kas/simpan-massal', [KeuanganDashboardController::class, 'bulkSaveKas'])->name('keuangan.kas.bulk');
+    Route::post('/keuangan/kas/bayar-dimuka', [KeuanganDashboardController::class, 'bayarDiMuka'])->name('keuangan.kas.advance');
+    Route::post('/keuangan/kas/batalkan/{riwayat}', [KeuanganDashboardController::class, 'undoRiwayat'])->name('keuangan.kas.undo');
+    Route::get('/keuangan/kas/template-csv', [KeuanganDashboardController::class, 'downloadCsvTemplate'])->name('keuangan.kas.template-csv');
+    Route::get('/keuangan/kas/export-excel', [KeuanganDashboardController::class, 'exportExcel'])->name('keuangan.kas.export-excel');
+    Route::get('/keuangan/kas/export-pdf', [KeuanganDashboardController::class, 'exportPdf'])->name('keuangan.kas.export-pdf');
+    Route::post('/keuangan/libur', [KeuanganDashboardController::class, 'storeLibur'])->name('keuangan.libur.store');
+    Route::post('/keuangan/libur/{libur}', [KeuanganDashboardController::class, 'updateLibur'])->name('keuangan.libur.update');
+    Route::delete('/keuangan/libur/{libur}', [KeuanganDashboardController::class, 'destroyLibur'])->name('keuangan.libur.destroy');
+    Route::post('/keuangan/pemasukan', [KeuanganDashboardController::class, 'storePemasukan'])->name('keuangan.pemasukan.store');
+    Route::get('/keuangan/pemasukan/{pemasukan}/bukti', [KeuanganDashboardController::class, 'downloadBukti'])->name('keuangan.pemasukan.bukti');
+    Route::post('/keuangan/pemasukan/{pemasukan}', [KeuanganDashboardController::class, 'updatePemasukan'])->name('keuangan.pemasukan.update');
+    Route::delete('/keuangan/pemasukan/{pemasukan}', [KeuanganDashboardController::class, 'destroyPemasukan'])->name('keuangan.pemasukan.destroy');
+    Route::post('/keuangan/pengeluaran', [KeuanganDashboardController::class, 'storePengeluaran'])->name('keuangan.pengeluaran.store');
+    Route::get('/keuangan/pengeluaran/{pengeluaran}/bukti', [KeuanganDashboardController::class, 'downloadBuktiPengeluaran'])->name('keuangan.pengeluaran.bukti');
+    Route::post('/keuangan/pengeluaran/{pengeluaran}', [KeuanganDashboardController::class, 'updatePengeluaran'])->name('keuangan.pengeluaran.update');
+    Route::delete('/keuangan/pengeluaran/{pengeluaran}', [KeuanganDashboardController::class, 'destroyPengeluaran'])->name('keuangan.pengeluaran.destroy');
 
     // Kredensial Akun Member Baru & Konfirmasi Otomatis (Pengurus Berwenang)
     Route::get('/kredensial', [KredensialMemberController::class, 'index'])->name('kredensial');

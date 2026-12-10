@@ -80,7 +80,7 @@ class PengurusDashboardController extends Controller
         $query = $this->scopePengurus(User::with('anggotaProfile'));
 
         if ($showTrash) {
-            $query->onlyTrashed()->latest('deleted_at');
+            $query->ownedTrash($request->user()->id)->latest('deleted_at');
         } else {
             $query->latest();
         }
@@ -137,7 +137,7 @@ class PengurusDashboardController extends Controller
         };
 
         $pengurusList = $query->paginate(10)->withQueryString();
-        $trashCount = $this->scopePengurus(User::onlyTrashed())->count();
+        $trashCount = $this->scopePengurus(User::ownedTrash($request->user()->id))->count();
 
         // Calculate statistics per division & status
         $stats = [
@@ -645,7 +645,7 @@ class PengurusDashboardController extends Controller
     {
         $this->authorizeManage($request->user());
 
-        $user = $this->scopePengurus(User::onlyTrashed())->findOrFail($id);
+        $user = $this->scopePengurus(User::ownedTrash($request->user()->id))->findOrFail($id);
         $name = $user->name;
         $user->restore();
 
@@ -663,7 +663,7 @@ class PengurusDashboardController extends Controller
     {
         $this->authorizeManage($request->user());
 
-        $user = $this->scopePengurus(User::onlyTrashed())->findOrFail($id);
+        $user = $this->scopePengurus(User::ownedTrash($request->user()->id))->findOrFail($id);
         if ($user->username === 'zafiradminuy') {
             return back()->with('error', 'Akun admin utama tidak boleh dihapus permanen.');
         }

@@ -15,7 +15,7 @@ class TentangController extends Controller
     public function index(Request $request): Response
     {
         $viewer = $request->user();
-        $viewerCanViewProtected = $viewer !== null && $viewer->isVerifiedByAdmin();
+        $isLoggedIn = $viewer !== null;
 
         $angkatanOptions = Angkatan::options()->values();
         $defaultAngkatan = $angkatanOptions->first() ?? [
@@ -40,11 +40,10 @@ class TentangController extends Controller
             ->withCount('portofolios')
             ->orderBy('name')
             ->get()
-            ->map(function (User $u) use ($defaultAngkatan, $viewer, $viewerCanViewProtected, $angkatanOptions): array {
+            ->map(function (User $u) use ($defaultAngkatan, $viewer, $isLoggedIn, $angkatanOptions): array {
                 $profile = $u->anggotaProfile;
                 $roleVal = is_string($u->role) ? $u->role : $u->role->value;
-                $isOwner = $viewer !== null && $viewer->id === $u->id;
-                $canViewProtected = $isOwner || $viewerCanViewProtected;
+                $isOwnerOrAdmin = $viewer !== null && ($viewer->id === $u->id || $viewer->isAdmin());
 
                 $isDemisioner = ($profile?->status ?? 'aktif') === 'lengser';
                 $isPengurus = $roleVal === Role::Pengurus->value || ($roleVal === Role::Admin->value && $profile !== null);
@@ -59,6 +58,30 @@ class TentangController extends Controller
                 $angkatanLabel = $matchedOpt['label']
                     ?? Angkatan::formatLabel($angkatanFktp, $angkatanSekolah);
 
+                $hasEmailKontak = (bool) ($profile?->tampilkan_email ?? true) && ! empty($profile?->email_kontak ?: $u->email);
+
+                // Tamu hanya menerima informasi dasar (foto, nama, jabatan, divisi, angkatan).
+                if (! $isLoggedIn) {
+                    return [
+                        'id' => $u->id,
+                        'name' => $u->name ?: '-',
+                        'role' => $roleVal,
+                        'avatar_url' => $u->avatar_url,
+                        'jabatan' => $profile?->jabatan ?: ($isPengurus ? 'Pengurus' : 'Anggota'),
+                        'divisi' => trim((string) ($profile?->divisi ?: '')),
+                        'status_key' => $statusKey,
+                        'is_demisioner' => $isDemisioner,
+                        'angkatan' => $angkatanLabel,
+                        'angkatan_fktp' => $angkatanFktp,
+                        'angkatan_sekolah' => $angkatanSekolah,
+                        'has_email_kontak' => $hasEmailKontak,
+                        'portofolios_count' => $u->portofolios_count ?? 0,
+                        'requires_login' => true,
+                    ];
+                }
+
+                $showTglLahir = $isOwnerOrAdmin || (bool) ($profile?->tampilkan_tanggal_lahir ?? true);
+
                 return [
                     'id' => $u->id,
                     'name' => $u->name ?: '-',
@@ -70,9 +93,9 @@ class TentangController extends Controller
                     'is_demisioner' => $isDemisioner,
                     'kelas' => $profile?->formatted_kelas ?? '-',
                     'jurusan' => $profile?->jurusan ?: '-',
-                    'tanggal_lahir' => $profile?->tanggal_lahir?->format('Y-m-d'),
-                    'tanggal_lahir_label' => $profile?->formatted_tanggal_lahir ?? '-',
-                    'can_view_detail' => $canViewProtected,
+                    'tanggal_lahir_label' => $showTglLahir ? ($profile?->formatted_tanggal_lahir ?? '-') : null,
+                    'has_email_kontak' => $hasEmailKontak,
+                    'can_view_detail' => true,
                     'angkatan' => $angkatanLabel,
                     'angkatan_fktp' => $angkatanFktp,
                     'angkatan_sekolah' => $angkatanSekolah,
@@ -81,6 +104,7 @@ class TentangController extends Controller
                     'keahlian' => $profile?->keahlian ?: ($profile?->minat_bakat ?: ''),
                     'keahlian_list' => $profile?->keahlian_list ?? [],
                     'portofolios_count' => $u->portofolios_count ?? 0,
+                    'requires_login' => false,
                 ];
             });
 

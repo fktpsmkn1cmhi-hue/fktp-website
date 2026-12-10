@@ -1,16 +1,19 @@
-import { ChangeEvent, FormEvent, useRef, useState } from 'react';
+import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import PublicLayout from '@/Layouts/PublicLayout';
 import SkillTagInput from '@/Components/SkillTagInput';
 import DropzoneUpload from '@/Components/DropzoneUpload';
+import ProtectedPortfolioCanvas, { PortfolioBlackoutShield } from '@/Components/ProtectedPortfolioCanvas';
 import { getStatusVisual } from '@/Components/ProfilPopupModal';
 import { PageProps } from '@/types';
 import {
     AlertCircle,
     ArrowLeft,
+    ArrowRight,
     ArrowUpRight,
     CheckCircle2,
     FileText,
+    Mail,
     Trash2,
     X,
 } from '@/Components/Icons';
@@ -31,6 +34,11 @@ interface JurusanOption {
     label: string;
 }
 
+interface PortofolioPageItem {
+    page: number;
+    url: string;
+}
+
 interface PortofolioItem {
     id: number;
     judul: string;
@@ -39,15 +47,13 @@ interface PortofolioItem {
     peran?: string | null;
     teknologi?: string | null;
     tahun?: number | null;
-    file_name?: string | null;
-    mime_type?: string | null;
-    file_size?: number | null;
-    is_pdf?: boolean;
-    is_image?: boolean;
     tautan_eksternal?: string | null;
     tanggal_karya?: string | null;
-    file_url?: string | null;
-    gambar_url?: string | null;
+    watermark_status?: 'processing' | 'ready' | 'failed';
+    watermark_error?: string | null;
+    cover_url?: string | null;
+    pages?: PortofolioPageItem[];
+    page_count?: number;
 }
 
 interface PendingChangeRequest {
@@ -74,8 +80,12 @@ interface ProfilData {
     kelas: string;
     kelas_raw?: string;
     jurusan: string;
-    tanggal_lahir: string;
-    tanggal_lahir_label: string;
+    tanggal_lahir: string | null;
+    tanggal_lahir_label: string | null;
+    tampilkan_tanggal_lahir?: boolean;
+    email_kontak?: string | null;
+    tampilkan_email?: boolean;
+    has_email_kontak?: boolean;
     angkatan: string;
     angkatan_id?: number | null;
     tahun_kelulusan?: number | null;
@@ -89,6 +99,7 @@ interface ProfilData {
 interface Props {
     profil: ProfilData;
     portofolios?: PortofolioItem[];
+    viewerWatermark?: string;
     pendingChangeRequests?: PendingChangeRequest[];
     isOwner: boolean;
     isAdmin?: boolean;
@@ -112,6 +123,7 @@ const KELAS_OPTIONS = ['A', 'B', 'C'] as const;
 export default function ProfilShow({
     profil,
     portofolios = [],
+    viewerWatermark = 'Pengguna FKTP',
     pendingChangeRequests = [],
     isOwner,
     isAdmin = false,
@@ -125,20 +137,59 @@ export default function ProfilShow({
         if (typeof window === 'undefined') return false;
         return new URLSearchParams(window.location.search).get('edit') === '1';
     });
-    const [videoError, setVideoError] = useState<string | null>(null);
     const [editingPortofolio, setEditingPortofolio] = useState<PortofolioItem | null>(null);
     const [avatarPreview, setAvatarPreview] = useState<string | null>(profil.avatar_url || null);
-    const [coverPreview, setCoverPreview] = useState<string | null>(null);
-    const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
     const [previewPortfolio, setPreviewPortfolio] = useState<PortofolioItem | null>(null);
+    const [previewPageIndex, setPreviewPageIndex] = useState<number>(0);
+    const [contactEmail, setContactEmail] = useState<string | null>(null);
+    const [contactLoading, setContactLoading] = useState(false);
+    const [contactError, setContactError] = useState<string | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const coverInputRef = useRef<HTMLInputElement>(null);
 
     const visual = getStatusVisual(profil.status_key, profil.jabatan);
 
+    const handleFetchContactEmail = async (openMailto = true) => {
+        if (contactEmail) {
+            if (openMailto) window.location.href = `mailto:${contactEmail}`;
+            return;
+        }
+        setContactLoading(true);
+        setContactError(null);
+        try {
+            const res = await fetch(route('profil.kontak-email', profil.id), {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+            });
+            if (!res.ok) {
+                const payload = await res.json().catch(() => ({}));
+                setContactError(payload.message || 'Email kontak tidak tersedia.');
+                return;
+            }
+            const data = await res.json();
+            if (data.email) {
+                setContactEmail(data.email);
+                if (openMailto) window.location.href = `mailto:${data.email}`;
+            }
+        } catch {
+            setContactError('Gagal mengambil email kontak.');
+        } finally {
+            setContactLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        if (profil.has_email_kontak) {
+            handleFetchContactEmail(false);
+        }
+    }, [profil.id, profil.has_email_kontak]);
+
     const profileForm = useForm<{
         name: string;
         no_hp: string;
+        email_kontak: string;
+        tampilkan_email: boolean;
+        tampilkan_tanggal_lahir: boolean;
         kelas: string;
         jurusan: string;
         jabatan: string;
@@ -156,6 +207,9 @@ export default function ProfilShow({
     }>({
         name: profil.name === '-' ? '' : profil.name,
         no_hp: profil.no_hp || '',
+        email_kontak: profil.email_kontak || '',
+        tampilkan_email: profil.tampilkan_email ?? true,
+        tampilkan_tanggal_lahir: profil.tampilkan_tanggal_lahir ?? true,
         kelas: profil.kelas_raw && profil.kelas_raw !== '-' ? profil.kelas_raw : 'A',
         jurusan: profil.jurusan === '-' ? validJurusan[0]?.label ?? '' : profil.jurusan,
         jabatan: profil.jabatan === '-' ? 'Anggota' : profil.jabatan,
@@ -181,7 +235,6 @@ export default function ProfilShow({
         deskripsi: string;
         tautan_eksternal: string;
         reason: string;
-        video_duration: string;
         gambar_portofolio: File | null;
         file_portofolio: File | null;
     }>({
@@ -193,7 +246,6 @@ export default function ProfilShow({
         deskripsi: '',
         tautan_eksternal: '',
         reason: '',
-        video_duration: '',
         gambar_portofolio: null,
         file_portofolio: null,
     });
@@ -229,20 +281,15 @@ export default function ProfilShow({
             deskripsi: item.deskripsi,
             tautan_eksternal: item.tautan_eksternal || '',
             reason: '',
-            video_duration: '',
             gambar_portofolio: null,
             file_portofolio: null,
         });
-        setCoverPreview(item.gambar_url || null);
-        setSelectedFileName(item.file_name || null);
         setShowEditSection(true);
     };
 
     const resetPortfolioForm = () => {
         setEditingPortofolio(null);
         portfolioForm.reset();
-        setCoverPreview(null);
-        setSelectedFileName(null);
         if (fileInputRef.current) fileInputRef.current.value = '';
         if (coverInputRef.current) coverInputRef.current.value = '';
     };
@@ -286,6 +333,7 @@ export default function ProfilShow({
     return (
         <PublicLayout>
             <Head title={`${profil.name} - Profil Anggota FKTP SMKN 1 Cimahi`} />
+            <PortfolioBlackoutShield active={Boolean(previewPortfolio) || portofolios.length > 0} />
 
             <section className="py-10 lg:py-16 bg-[var(--bg)]">
                 <div className="max-w-[1160px] mx-auto px-4 sm:px-8 space-y-8">
@@ -390,7 +438,9 @@ export default function ProfilShow({
                                             { label: 'Kelas', value: profil.kelas || '-' },
                                             { label: 'Jurusan', value: profil.jurusan || '-' },
                                             { label: 'Jabatan', value: profil.jabatan || '-' },
-                                            { label: 'Tanggal Lahir', value: profil.tanggal_lahir_label || '-' },
+                                            ...(profil.tanggal_lahir_label
+                                                ? [{ label: 'Tanggal Lahir', value: profil.tanggal_lahir_label }]
+                                                : []),
                                             {
                                                 label: 'Tahun Kelulusan',
                                                 value: profil.tahun_kelulusan ? String(profil.tahun_kelulusan) : '-',
@@ -403,30 +453,59 @@ export default function ProfilShow({
                                                 <dd className="col-span-7 text-[var(--text)] font-medium">{row.value}</dd>
                                             </div>
                                         ))}
+                                        {profil.has_email_kontak && (
+                                            <div className="px-4 py-2.5 grid grid-cols-12 gap-2 text-sm items-center">
+                                                <dt className="col-span-5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]">
+                                                    Email Kontak
+                                                </dt>
+                                                <dd className="col-span-7 flex flex-wrap items-center gap-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleFetchContactEmail(true)}
+                                                        disabled={contactLoading}
+                                                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[4px] border border-[var(--btn-primary)] bg-[var(--btn-primary)]/10 text-[var(--btn-primary)] hover:bg-[var(--btn-primary)] hover:text-[var(--btn-primary-text)] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                                                    >
+                                                        <Mail size={13} />
+                                                        <span>{contactLoading ? 'Memuat...' : 'Hubungi'}</span>
+                                                    </button>
+                                                    {contactEmail && (
+                                                        <a
+                                                            href={`mailto:${contactEmail}`}
+                                                            className="text-xs text-[var(--text-secondary)] hover:underline break-all"
+                                                        >
+                                                            {contactEmail}
+                                                        </a>
+                                                    )}
+                                                    {contactError && (
+                                                        <span className="text-xs text-red-500">{contactError}</span>
+                                                    )}
+                                                </dd>
+                                            </div>
+                                        )}
                                     </dl>
                                 </div>
 
-                                {profil.bio && (
-                                    <div className="space-y-1.5">
-                                        <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
-                                            Tentang Saya
-                                        </h2>
-                                        <p className="text-sm text-[var(--text)] leading-relaxed whitespace-pre-line">
-                                            {profil.bio}
-                                        </p>
-                                    </div>
-                                )}
+                                <div className="space-y-1.5">
+                                    <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
+                                        Bio / Tentang Saya
+                                    </h2>
+                                    <p className="text-sm text-[var(--text)] leading-relaxed whitespace-pre-line">
+                                        {profil.bio ? profil.bio : <span className="text-[var(--text-secondary)] italic">Belum diisi.</span>}
+                                    </p>
+                                </div>
 
-                                {profil.pengalaman && (
-                                    <div className="space-y-1.5">
-                                        <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
-                                            Pengalaman &amp; Proyek
-                                        </h2>
-                                        <p className="text-sm text-[var(--text)] leading-relaxed whitespace-pre-line">
-                                            {profil.pengalaman}
-                                        </p>
-                                    </div>
-                                )}
+                                <div className="space-y-1.5">
+                                    <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
+                                        Pengalaman Organisasi / Proyek / Lomba
+                                    </h2>
+                                    <p className="text-sm text-[var(--text)] leading-relaxed whitespace-pre-line">
+                                        {profil.pengalaman ? (
+                                            profil.pengalaman
+                                        ) : (
+                                            <span className="text-[var(--text-secondary)] italic">Belum diisi.</span>
+                                        )}
+                                    </p>
+                                </div>
 
                                 <div className="space-y-2">
                                     <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
@@ -593,6 +672,47 @@ export default function ProfilShow({
                                             onChange={(e) => profileForm.setData('tahun_kelulusan', e.target.value)}
                                             className="w-full px-3 py-2 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] text-sm text-[var(--text)]"
                                         />
+                                    </div>
+                                </div>
+
+                                {/* Email Kontak & Saklar Privasi */}
+                                <div className="p-3.5 rounded-[4px] bg-[var(--bg)] border border-[var(--border)] space-y-3">
+                                    <div>
+                                        <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
+                                            Email Kontak (boleh berbeda dari email login)
+                                        </label>
+                                        <input
+                                            type="email"
+                                            value={profileForm.data.email_kontak}
+                                            onChange={(e) => profileForm.setData('email_kontak', e.target.value)}
+                                            placeholder="nama@email.com"
+                                            className="w-full px-3 py-2 rounded-[4px] bg-[var(--surface)] border border-[var(--border)] text-sm text-[var(--text)]"
+                                        />
+                                        {profileForm.errors.email_kontak && (
+                                            <p className="text-xs text-red-500 mt-1">{profileForm.errors.email_kontak}</p>
+                                        )}
+                                    </div>
+                                    <div className="flex flex-col sm:flex-row gap-4 pt-1">
+                                        <label className="inline-flex items-center gap-2 text-xs font-medium text-[var(--text)] cursor-pointer">
+                                            <input
+                                                type="checkbox"
+                                                checked={profileForm.data.tampilkan_email}
+                                                onChange={(e) => profileForm.setData('tampilkan_email', e.target.checked)}
+                                                className="rounded border-[var(--border)] text-[var(--btn-primary)]"
+                                            />
+                                            <span>Tampilkan email kontak</span>
+                                        </label>
+                                        <label className="inline-flex items-center gap-2 text-xs font-medium text-[var(--text)] cursor-pointer">
+                                            <input
+                                                type="checkbox"
+                                                checked={profileForm.data.tampilkan_tanggal_lahir}
+                                                onChange={(e) =>
+                                                    profileForm.setData('tampilkan_tanggal_lahir', e.target.checked)
+                                                }
+                                                className="rounded border-[var(--border)] text-[var(--btn-primary)]"
+                                            />
+                                            <span>Tampilkan tanggal lahir</span>
+                                        </label>
                                     </div>
                                 </div>
 
@@ -855,81 +975,41 @@ export default function ProfilShow({
                                         id="portfolio-cover-dropzone"
                                         label="Gambar Pratinjau (JPG/PNG/WEBP, maks 5 MB)"
                                         accept="image/jpeg,image/png,image/webp"
-                                        hint="Seret gambar atau klik untuk memilih"
+                                        hint="Otomatis diberi watermark logo FKTP di server"
                                         file={portfolioForm.data.gambar_portofolio}
-                                        onFileChange={(f) => {
-                                            portfolioForm.setData('gambar_portofolio', f);
-                                            setCoverPreview(f ? URL.createObjectURL(f) : null);
-                                        }}
+                                        onFileChange={(f) => portfolioForm.setData('gambar_portofolio', f)}
                                         progress={portfolioForm.progress?.percentage ?? null}
                                         error={portfolioForm.errors.gambar_portofolio}
                                     />
                                     <DropzoneUpload
                                         id="portfolio-file-dropzone"
-                                        label="Berkas PDF / Gambar / Video (Video maks 1 menit)"
-                                        accept=".pdf,image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime"
-                                        hint="PDF/Gambar (maks 5 MB) atau Video MP4/WEBM (maks 1 menit / 25 MB)"
+                                        label="Berkas Portofolio (PDF/JPG/PNG/WEBP, maks 5 MB)"
+                                        accept=".pdf,image/jpeg,image/png,image/webp"
+                                        hint="PDF dikonversi menjadi gambar per halaman ber-watermark"
                                         file={portfolioForm.data.file_portofolio}
-                                        onFileChange={(f) => {
-                                            setVideoError(null);
-                                            if (!f) {
-                                                portfolioForm.setData((prev) => ({
-                                                    ...prev,
-                                                    file_portofolio: null,
-                                                    video_duration: '',
-                                                }));
-                                                setSelectedFileName(null);
-                                                return;
-                                            }
-                                            if (f.type.startsWith('video/')) {
-                                                const videoEl = document.createElement('video');
-                                                videoEl.preload = 'metadata';
-                                                const objUrl = URL.createObjectURL(f);
-                                                videoEl.onloadedmetadata = () => {
-                                                    URL.revokeObjectURL(objUrl);
-                                                    const dur = Math.ceil(videoEl.duration || 0);
-                                                    if (dur > 60) {
-                                                        setVideoError(
-                                                            `Durasi video (${dur} detik) melebihi batas maksimal 1 menit (60 detik).`,
-                                                        );
-                                                        portfolioForm.setData((prev) => ({
-                                                            ...prev,
-                                                            file_portofolio: null,
-                                                            video_duration: '',
-                                                        }));
-                                                        setSelectedFileName(null);
-                                                        return;
-                                                    }
-                                                    portfolioForm.setData((prev) => ({
-                                                        ...prev,
-                                                        file_portofolio: f,
-                                                        video_duration: String(dur),
-                                                    }));
-                                                    setSelectedFileName(f.name);
-                                                };
-                                                videoEl.onerror = () => {
-                                                    URL.revokeObjectURL(objUrl);
-                                                    portfolioForm.setData((prev) => ({
-                                                        ...prev,
-                                                        file_portofolio: f,
-                                                        video_duration: '',
-                                                    }));
-                                                    setSelectedFileName(f.name);
-                                                };
-                                                videoEl.src = objUrl;
-                                                return;
-                                            }
-                                            portfolioForm.setData((prev) => ({
-                                                ...prev,
-                                                file_portofolio: f,
-                                                video_duration: '',
-                                            }));
-                                            setSelectedFileName(f.name);
-                                        }}
+                                        onFileChange={(f) => portfolioForm.setData('file_portofolio', f)}
                                         progress={portfolioForm.progress?.percentage ?? null}
-                                        error={videoError || portfolioForm.errors.file_portofolio || portfolioForm.errors.video_duration}
+                                        error={portfolioForm.errors.file_portofolio}
                                     />
                                 </div>
+
+                                {editingPortofolio &&
+                                    editingPortofolio.watermark_status === 'ready' &&
+                                    (editingPortofolio.cover_url || editingPortofolio.pages?.[0]?.url) && (
+                                        <div className="space-y-1.5">
+                                            <span className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]">
+                                                Pratinjau Saat Ini (Ber-Watermark FKTP)
+                                            </span>
+                                            <div className="rounded-[4px] overflow-hidden border border-[var(--border)]">
+                                                <ProtectedPortfolioCanvas
+                                                    src={editingPortofolio.cover_url || editingPortofolio.pages?.[0]?.url || ''}
+                                                    alt={editingPortofolio.judul}
+                                                    viewerLabel={viewerWatermark}
+                                                    maxHeightClass="max-h-48"
+                                                />
+                                            </div>
+                                        </div>
+                                    )}
 
                                 {/* Upload Progress Bar */}
                                 {portfolioForm.progress && (
@@ -967,8 +1047,8 @@ export default function ProfilShow({
                     )}
 
                     {/* Galeri Portofolio */}
-                    <div className="space-y-4">
-                        <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
+                    <div className="space-y-4 protected-portfolio-area">
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-3">
                             <div>
                                 <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)]">
                                     Karya &amp; Proyek
@@ -997,34 +1077,59 @@ export default function ProfilShow({
                                         .split(',')
                                         .map((t) => t.trim())
                                         .filter(Boolean);
-                                    const displayImage = item.gambar_url || (item.is_image ? item.file_url : null);
+                                    const previewSrc =
+                                        item.watermark_status === 'ready'
+                                            ? item.cover_url || item.pages?.[0]?.url || null
+                                            : null;
+                                    const totalPages = item.pages?.length ?? 0;
 
                                     return (
                                         <article
                                             key={item.id}
                                             className="bg-[var(--surface)] border border-[var(--border)] rounded-[6px] overflow-hidden flex flex-col"
                                         >
-                                            {item.mime_type?.startsWith('video/') && item.file_url ? (
-                                                <div className="h-44 w-full bg-black border-b border-[var(--border)] overflow-hidden flex items-center justify-center">
-                                                    <video
-                                                        src={item.file_url}
-                                                        controls
-                                                        preload="metadata"
-                                                        className="w-full h-full object-contain"
+                                            {item.watermark_status === 'processing' ? (
+                                                <div className="h-44 w-full bg-[var(--surface-alt)] border-b border-[var(--border)] flex flex-col items-center justify-center gap-2 p-4 text-center">
+                                                    <span className="px-2.5 py-1 rounded-[4px] bg-amber-500/15 border border-amber-500/40 text-amber-600 dark:text-amber-300 text-xs font-semibold">
+                                                        Sedang diproses
+                                                    </span>
+                                                    <span className="text-[11px] text-[var(--text-secondary)]">
+                                                        Watermark FKTP sedang dibuat di server...
+                                                    </span>
+                                                </div>
+                                            ) : item.watermark_status === 'failed' ? (
+                                                <div className="h-44 w-full bg-red-500/5 border-b border-[var(--border)] flex flex-col items-center justify-center gap-1.5 p-4 text-center">
+                                                    <span className="px-2.5 py-1 rounded-[4px] bg-red-500/15 border border-red-500/40 text-red-600 dark:text-red-300 text-xs font-semibold">
+                                                        Watermark gagal dibuat
+                                                    </span>
+                                                    <span className="text-[11px] text-[var(--text-secondary)]">
+                                                        Karya tidak ditampilkan sampai watermark berhasil dibuat.
+                                                    </span>
+                                                </div>
+                                            ) : previewSrc ? (
+                                                <div
+                                                    role="button"
+                                                    tabIndex={0}
+                                                    onClick={() => {
+                                                        setPreviewPortfolio(item);
+                                                        setPreviewPageIndex(0);
+                                                    }}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Enter' || e.key === ' ') {
+                                                            e.preventDefault();
+                                                            setPreviewPortfolio(item);
+                                                            setPreviewPageIndex(0);
+                                                        }
+                                                    }}
+                                                    className="border-b border-[var(--border)] cursor-pointer"
+                                                >
+                                                    <ProtectedPortfolioCanvas
+                                                        src={previewSrc}
+                                                        alt={item.judul}
+                                                        viewerLabel={viewerWatermark}
+                                                        maxHeightClass="max-h-48"
                                                     />
                                                 </div>
-                                            ) : displayImage ? (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setPreviewPortfolio(item)}
-                                                    className="h-44 w-full overflow-hidden bg-[var(--surface-alt)] border-b border-[var(--border)] cursor-pointer"
-                                                >
-                                                    <img
-                                                        src={displayImage}
-                                                        alt={item.judul}
-                                                        className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
-                                                    />
-                                                </button>
                                             ) : (
                                                 <div className="h-32 w-full bg-[var(--surface-alt)] border-b border-[var(--border)] flex items-center justify-center text-[var(--text-secondary)]">
                                                     <FileText size={32} />
@@ -1036,9 +1141,16 @@ export default function ProfilShow({
                                                     <span className="px-2 py-0.5 rounded-[4px] bg-[var(--surface-alt)] border border-[var(--border)] font-semibold uppercase tracking-[0.06em] text-[var(--btn-primary)]">
                                                         {item.kategori}
                                                     </span>
-                                                    {item.tahun && (
-                                                        <span className="font-mono text-[var(--text-secondary)]">{item.tahun}</span>
-                                                    )}
+                                                    <div className="flex items-center gap-2">
+                                                        {totalPages > 1 && (
+                                                            <span className="font-mono text-[10px] text-[var(--text-secondary)]">
+                                                                {totalPages} hal.
+                                                            </span>
+                                                        )}
+                                                        {item.tahun && (
+                                                            <span className="font-mono text-[var(--text-secondary)]">{item.tahun}</span>
+                                                        )}
+                                                    </div>
                                                 </div>
 
                                                 <div>
@@ -1070,17 +1182,19 @@ export default function ProfilShow({
                                                 )}
 
                                                 <div className="pt-3 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2">
-                                                    <div className="flex items-center gap-2">
-                                                        {item.file_url && (
-                                                            <a
-                                                                href={item.file_url}
-                                                                target="_blank"
-                                                                rel="noopener noreferrer"
-                                                                className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--btn-primary)] hover:underline"
+                                                    <div className="flex items-center gap-3">
+                                                        {item.watermark_status === 'ready' && (previewSrc || totalPages > 0) && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setPreviewPortfolio(item);
+                                                                    setPreviewPageIndex(0);
+                                                                }}
+                                                                className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--btn-primary)] hover:underline cursor-pointer"
                                                             >
                                                                 <FileText size={13} />
-                                                                <span>{item.is_pdf ? 'Lihat PDF' : 'Lihat Berkas'}</span>
-                                                            </a>
+                                                                <span>Lihat Karya</span>
+                                                            </button>
                                                         )}
                                                         {item.tautan_eksternal && (
                                                             <a
@@ -1126,38 +1240,86 @@ export default function ProfilShow({
                 </div>
             </section>
 
-            {/* Lightbox Preview Modal */}
-            {previewPortfolio && (
-                <div
-                    className="fixed inset-0 z-[9999] bg-[#0A1128]/80 flex items-center justify-center p-4"
-                    onClick={() => setPreviewPortfolio(null)}
-                >
+            {/* Lightbox Preview Modal (Protected Canvas + Multi-Page PDF Support) */}
+            {previewPortfolio && (() => {
+                const modalSlides =
+                    previewPortfolio.pages && previewPortfolio.pages.length > 0
+                        ? previewPortfolio.pages
+                        : previewPortfolio.cover_url
+                        ? [{ page: 1, url: previewPortfolio.cover_url }]
+                        : [];
+                const activeSlide = modalSlides[previewPageIndex] ?? modalSlides[0] ?? null;
+
+                return (
                     <div
-                        className="relative max-w-3xl w-full bg-[var(--surface)] border border-[var(--border)] rounded-[6px] overflow-hidden"
-                        onClick={(e) => e.stopPropagation()}
+                        className="fixed inset-0 z-[9999] bg-[#0A1128]/85 flex items-center justify-center p-4 protected-portfolio-area"
+                        onClick={() => setPreviewPortfolio(null)}
                     >
-                        <div className="px-5 py-3 border-b border-[var(--border)] flex items-center justify-between">
-                            <h3 className="font-serif text-lg font-semibold text-[var(--text)]">
-                                {previewPortfolio.judul}
-                            </h3>
-                            <button
-                                type="button"
-                                onClick={() => setPreviewPortfolio(null)}
-                                className="p-1 text-[var(--text-secondary)] hover:text-[var(--text)]"
-                            >
-                                <X size={18} />
-                            </button>
-                        </div>
-                        <div className="p-4 flex justify-center bg-[var(--bg)]">
-                            <img
-                                src={previewPortfolio.gambar_url || previewPortfolio.file_url || ''}
-                                alt={previewPortfolio.judul}
-                                className="max-h-[75vh] object-contain rounded-[4px]"
-                            />
+                        <div
+                            className="relative max-w-4xl w-full bg-[var(--surface)] border border-[var(--border)] rounded-[6px] overflow-hidden flex flex-col max-h-[92vh]"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <div className="px-5 py-3 border-b border-[var(--border)] flex items-center justify-between gap-3">
+                                <div className="min-w-0">
+                                    <h3 className="font-serif text-lg font-semibold text-[var(--text)] truncate">
+                                        {previewPortfolio.judul}
+                                    </h3>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setPreviewPortfolio(null)}
+                                    className="p-1 text-[var(--text-secondary)] hover:text-[var(--text)] cursor-pointer"
+                                    aria-label="Tutup pratinjau"
+                                >
+                                    <X size={18} />
+                                </button>
+                            </div>
+                            <div className="p-4 flex-1 overflow-y-auto bg-[var(--bg)]">
+                                {activeSlide ? (
+                                    <ProtectedPortfolioCanvas
+                                        key={`${previewPortfolio.id}-${activeSlide.page}`}
+                                        src={activeSlide.url}
+                                        alt={`${previewPortfolio.judul} - Halaman ${activeSlide.page}`}
+                                        viewerLabel={viewerWatermark}
+                                        maxHeightClass="max-h-[70vh]"
+                                    />
+                                ) : (
+                                    <p className="text-center text-sm text-[var(--text-secondary)] py-10">
+                                        Pratinjau tidak tersedia.
+                                    </p>
+                                )}
+                            </div>
+                            {modalSlides.length > 1 && (
+                                <div className="px-5 py-3 border-t border-[var(--border)] bg-[var(--surface-alt)] flex items-center justify-between">
+                                    <button
+                                        type="button"
+                                        disabled={previewPageIndex <= 0}
+                                        onClick={() => setPreviewPageIndex((p) => Math.max(0, p - 1))}
+                                        className="editorial-btn-secondary px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                                    >
+                                        <ArrowLeft size={13} />
+                                        <span>Halaman Sebelumnya</span>
+                                    </button>
+                                    <span className="font-mono text-xs text-[var(--text-secondary)]">
+                                        Halaman {previewPageIndex + 1} / {modalSlides.length}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        disabled={previewPageIndex >= modalSlides.length - 1}
+                                        onClick={() =>
+                                            setPreviewPageIndex((p) => Math.min(modalSlides.length - 1, p + 1))
+                                        }
+                                        className="editorial-btn-secondary px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                                    >
+                                        <span>Halaman Berikutnya</span>
+                                        <ArrowRight size={13} />
+                                    </button>
+                                </div>
+                            )}
                         </div>
                     </div>
-                </div>
-            )}
+                );
+            })()}
         </PublicLayout>
     );
 }

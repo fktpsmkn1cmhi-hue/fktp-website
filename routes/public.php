@@ -10,6 +10,7 @@ use App\Http\Controllers\Public\PendaftaranAnggotaController;
 use App\Http\Controllers\Public\ProfilAnggotaController;
 use App\Http\Controllers\Public\PublicSearchController;
 use App\Http\Controllers\Public\TentangController;
+use App\Http\Middleware\RequireLoginForProfile;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
@@ -48,10 +49,16 @@ Route::middleware('auth')->group(function () {
     Route::delete('/portofolio/{portofolio}', [ProfilAnggotaController::class, 'destroyPortofolio'])->name('portofolio.destroy');
 });
 
-// Akses Profil Lengkap ("Lihat Lebih Lanjut"), Portofolio & Berkas Private: Pemilik, Admin, atau Akun Terverifikasi
-Route::middleware(['verified.admin'])->group(function () {
+// Akses Profil & Portofolio: Wajib Login (akun apa pun yang login boleh melihat, tanpa verifikasi admin)
+Route::middleware([RequireLoginForProfile::class])->group(function () {
     Route::get('/profil/{user}', [ProfilAnggotaController::class, 'show'])->name('profil.show');
     Route::get('/profil/{user}/portofolio', [ProfilAnggotaController::class, 'portofolio'])->name('profil.portofolio');
-    Route::get('/portofolio/{portofolio}/berkas', [ProfilAnggotaController::class, 'serveFile'])->name('portofolio.file');
-    Route::get('/portofolio/{portofolio}/gambar', [ProfilAnggotaController::class, 'serveCover'])->name('portofolio.cover');
+    Route::get('/profil/{user}/kontak-email', [ProfilAnggotaController::class, 'kontakEmail'])
+        ->middleware('throttle:20,1')
+        ->name('profil.kontak-email');
+    Route::get('/portofolio/{portofolio}/halaman/{page}', [ProfilAnggotaController::class, 'serveWatermarkedPage'])
+        ->whereNumber('page')
+        ->name('portofolio.page');
+    Route::get('/portofolio/{portofolio}/sampul', [ProfilAnggotaController::class, 'serveWatermarkedCover'])
+        ->name('portofolio.cover-wm');
 });

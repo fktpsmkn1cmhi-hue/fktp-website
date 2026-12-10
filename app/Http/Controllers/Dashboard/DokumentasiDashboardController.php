@@ -27,12 +27,12 @@ class DokumentasiDashboardController extends Controller
         }
 
         if ($showTrash) {
-            $dokumentasiList = $query->onlyTrashed()->latest('deleted_at')->paginate(12)->withQueryString();
+            $dokumentasiList = $query->ownedTrash($request->user()->id)->latest('deleted_at')->paginate(12)->withQueryString();
         } else {
             $dokumentasiList = $query->latest()->paginate(12)->withQueryString();
         }
 
-        $trashCount = DokumentasiKegiatan::onlyTrashed()
+        $trashCount = DokumentasiKegiatan::ownedTrash($request->user()->id)
             ->when($restrictToJoinDate && $user->created_at, fn ($q) => $q->where('created_at', '>=', $user->created_at))
             ->count();
 
@@ -177,7 +177,7 @@ class DokumentasiDashboardController extends Controller
 
     public function restore(Request $request, int $id): RedirectResponse
     {
-        $dok = DokumentasiKegiatan::onlyTrashed()->findOrFail($id);
+        $dok = DokumentasiKegiatan::ownedTrash($request->user()->id)->findOrFail($id);
         $judul = $dok->judul;
         $dok->restore();
 
@@ -193,7 +193,7 @@ class DokumentasiDashboardController extends Controller
 
     public function forceDelete(Request $request, int $id): RedirectResponse
     {
-        $dok = DokumentasiKegiatan::onlyTrashed()->findOrFail($id);
+        $dok = DokumentasiKegiatan::ownedTrash($request->user()->id)->findOrFail($id);
         $judul = $dok->judul;
         $dok->forceDelete();
 

@@ -1,9 +1,10 @@
 import { useState, KeyboardEvent } from 'react';
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import PublicLayout from '@/Layouts/PublicLayout';
 import ProfilPopupModal from '@/Components/ProfilPopupModal';
 import ScrollReveal from '@/Components/ScrollReveal';
 import InteractiveCircuitDivisi from '@/Components/InteractiveCircuitDivisi';
+import { PageProps } from '@/types';
 import {
     ArrowRight,
     Award,
@@ -49,8 +50,10 @@ interface MemberProfileItem {
     tahun_angkatan?: number;
     tahun_kelulusan?: number | null;
     bio?: string;
-    keahlian: string;
+    keahlian?: string;
     keahlian_list?: string[];
+    has_email_kontak?: boolean;
+    requires_login?: boolean;
     portofolios_count?: number;
 }
 
@@ -133,11 +136,23 @@ export default function Tentang({
     anggotaDb = [],
     angkatanOptions = DEFAULT_ANGKATAN_OPTIONS,
 }: TentangProps) {
+    const { auth } = usePage<PageProps>().props;
+    const isLoggedIn = Boolean(auth?.user);
     const normalizedOptions = angkatanOptions.length > 0 ? angkatanOptions : DEFAULT_ANGKATAN_OPTIONS;
     const [selectedAngkatan, setSelectedAngkatan] = useState<string>(normalizedOptions[0].label);
     const [selectedDivisi, setSelectedDivisi] = useState<'pendidikan' | 'humas' | 'media'>('pendidikan');
     const [quickProfile, setQuickProfile] = useState<MemberProfileItem | null>(null);
     const [hoveredOrgNode, setHoveredOrgNode] = useState<string | null>(null);
+
+    const handleOpenQuickProfile = (member: MemberProfileItem) => {
+        if (!isLoggedIn || member.requires_login) {
+            if (member.id) {
+                router.visit(route('profil.show', member.id));
+            }
+            return;
+        }
+        setQuickProfile(member);
+    };
 
     const isAngkatanPertama = selectedAngkatan.includes('@51') || selectedAngkatan.startsWith('Angkatan 1 ');
 
@@ -506,7 +521,7 @@ export default function Tentang({
                             {/* Pembina */}
                             <button
                                 type="button"
-                                onClick={() => setQuickProfile(pembina)}
+                                onClick={() => handleOpenQuickProfile(pembina)}
                                 onMouseEnter={() => setHoveredOrgNode('pembina')}
                                 onMouseLeave={() => setHoveredOrgNode(null)}
                                 onFocus={() => setHoveredOrgNode('pembina')}
@@ -540,7 +555,7 @@ export default function Tentang({
                             {/* Ketua Umum */}
                             <button
                                 type="button"
-                                onClick={() => setQuickProfile(ketua)}
+                                onClick={() => handleOpenQuickProfile(ketua)}
                                 onMouseEnter={() => setHoveredOrgNode('ketua')}
                                 onMouseLeave={() => setHoveredOrgNode(null)}
                                 onFocus={() => setHoveredOrgNode('ketua')}
@@ -597,7 +612,7 @@ export default function Tentang({
                                             />
                                             <button
                                                 type="button"
-                                                onClick={() => setQuickProfile(inti)}
+                                                onClick={() => handleOpenQuickProfile(inti)}
                                                 onMouseEnter={() => setHoveredOrgNode(nodeKey)}
                                                 onMouseLeave={() => setHoveredOrgNode(null)}
                                                 onFocus={() => setHoveredOrgNode(nodeKey)}
@@ -703,7 +718,7 @@ export default function Tentang({
                                                 {/* Koordinator clickable */}
                                                 <button
                                                     type="button"
-                                                    onClick={() => setQuickProfile(div.koor)}
+                                                    onClick={() => handleOpenQuickProfile(div.koor)}
                                                     className="w-full text-left p-4 rounded-[4px] border border-[var(--border)] hover:border-[var(--btn-primary)] bg-[var(--bg)] flex items-center justify-between gap-3 transition-colors"
                                                 >
                                                     <div className="flex items-center gap-3 min-w-0">
@@ -732,7 +747,7 @@ export default function Tentang({
                                                                 <li key={idx}>
                                                                     <button
                                                                         type="button"
-                                                                        onClick={() => setQuickProfile(ang)}
+                                                                        onClick={() => handleOpenQuickProfile(ang)}
                                                                         className="w-full text-left p-2.5 rounded-[4px] border border-[var(--border)] hover:border-[var(--btn-primary)] bg-[var(--bg)] flex items-center gap-3 transition-colors"
                                                                     >
                                                                         <AvatarBox name={ang.name} avatarUrl={ang.avatar_url} size="sm" />
@@ -741,7 +756,7 @@ export default function Tentang({
                                                                                 {ang.name}
                                                                             </div>
                                                                             <div className="text-[11px] text-[var(--text-secondary)] truncate">
-                                                                                {ang.kelas} • {ang.jabatan}
+                                                                                {ang.kelas ? `${ang.kelas} • ` : ''}{ang.jabatan}
                                                                             </div>
                                                                         </div>
                                                                     </button>

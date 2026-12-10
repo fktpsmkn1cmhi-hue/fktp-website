@@ -276,6 +276,30 @@ html.dark .bg-red-50 {
     animation: toastSlideIn 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes watermarkDrift {
+    0% {
+        transform: translate3d(-12px, -8px, 0) rotate(-18deg);
+    }
+    50% {
+        transform: translate3d(14px, 10px, 0) rotate(-18deg);
+    }
+    100% {
+        transform: translate3d(-12px, -8px, 0) rotate(-18deg);
+    }
+}
+
+.dynamic-watermark-drift {
+    animation: watermarkDrift 16s ease-in-out infinite;
+}
+
+@media print {
+    .protected-portfolio-area,
+    .protected-portfolio-area * {
+        display: none !important;
+        visibility: hidden !important;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     html {
         scroll-behavior: auto;
